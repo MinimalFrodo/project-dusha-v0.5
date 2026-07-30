@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="background">
+      <stop offset="0" stop-color="#24214b"/>
+      <stop offset="1" stop-color="#070711"/>
+    </radialGradient>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="104" fill="url(#background)"/>
+  <g opacity=".7" fill="#91eaff">
+    <rect x="78" y="116" width="8" height="8"/>
+    <rect x="405" y="87" width="6" height="6"/>
+    <rect x="108" y="396" width="6" height="6"/>
+    <rect x="408" y="372" width="10" height="10"/>
+    <rect x="54" y="262" width="5" height="5"/>
+  </g>
+  <circle cx="256" cy="256" r="112" fill="#7de7ff" opacity=".35" filter="url(#glow)"/>
+  <rect x="183" y="183" width="146" height="146" rx="24" fill="#8deaff" opacity=".18" transform="rotate(45 256 256)"/>
+  <rect x="210" y="210" width="92" height="92" rx="16" fill="#d5faff" opacity=".48" transform="rotate(45 256 256)"/>
+  <rect x="228" y="228" width="56" height="56" rx="8" fill="#ffffff" transform="rotate(45 256 256)"/>
+  <rect x="250" y="250" width="12" height="12" fill="#d6a4ff"/>
+  <g fill="#b9f6ff">
+    <rect x="256" y="103" width="10" height="10"/>
+    <rect x="365" y="210" width="8" height="8"/>
+    <rect x="140" y="285" width="12" height="12"/>
+    <rect x="298" y="391" width="7" height="7"/>
+  </g>
+</svg>

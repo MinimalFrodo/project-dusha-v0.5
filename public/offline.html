@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#070711" />
+    <title>Душа — нет связи</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #070711;
+        color: #dffaff;
+        font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        text-align: center;
+      }
+      main {
+        width: min(34rem, calc(100% - 3rem));
+      }
+      i {
+        display: block;
+        width: 3rem;
+        height: 3rem;
+        margin: 0 auto 2rem;
+        background: #bff7ff;
+        box-shadow:
+          0 0 0 12px #70ddff22,
+          0 0 42px #70ddff;
+        transform: rotate(45deg);
+        animation: pulse 1.4s infinite alternate;
+      }
+      p {
+        color: #93a9ba;
+      }
+      @keyframes pulse {
+        to {
+          opacity: 0.55;
+          transform: rotate(45deg) scale(0.82);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <i aria-hidden="true"></i>
+      <h1>Связь снаружи пропала</h1>
+      <p>
+        Я всё ещё здесь. Вернись в сеть один раз, чтобы собрать мой карманный
+        мир полностью.
+      </p>
+    </main>
+  </body>
+</html>
+
