@@ -12,7 +12,7 @@ export default function PwaRegister() {
     }
 
     const hadController = Boolean(navigator.serviceWorker.controller);
-    const updateReloadKey = "soul:pwa-update-reload:0.5.0";
+    const updateReloadKey = "soul:pwa-update-reload:0.8.0";
     const handleControllerChange = () => {
       if (!hadController || window.sessionStorage.getItem(updateReloadKey)) {
         return;

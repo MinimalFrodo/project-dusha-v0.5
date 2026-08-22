@@ -4,7 +4,8 @@ import type { CSSProperties } from "react";
 import { useState } from "react";
 import type { AvatarState } from "./game-state";
 import {
-  talkPortraitDefinition,
+  CHARACTER_ASSET_MANIFEST,
+  type ProductionExpression,
   type ExpressionState,
 } from "./soul-visual-system";
 import {
@@ -18,6 +19,27 @@ interface SoulPortraitProps {
   variant: "compact" | "conversation";
   name: string;
   visualState?: CharacterVisualState;
+}
+
+function productionExpression(expression: ExpressionState): ProductionExpression {
+  if (
+    expression.expressionId === "joy" ||
+    expression.expressionId === "tender" ||
+    expression.expressionId === "relieved" ||
+    expression.expressionId === "playful"
+  ) {
+    return "warm";
+  }
+  if (
+    expression.expressionId === "worried" ||
+    expression.expressionId === "sad" ||
+    expression.expressionId === "afraid" ||
+    expression.expressionId === "annoyed" ||
+    expression.expressionId === "angry"
+  ) {
+    return "concerned";
+  }
+  return "neutral";
 }
 
 export default function SoulPortrait({
@@ -47,26 +69,23 @@ export default function SoulPortrait({
       activity: null,
       temporaryFx: [],
     };
-  const portrait = talkPortraitDefinition(
-    avatar.genomeId,
-    expression.expressionId,
-    avatar.outfit,
-  );
-  const asset = portrait.src;
+  const manifest =
+    CHARACTER_ASSET_MANIFEST[avatar.genomeId] ??
+    CHARACTER_ASSET_MANIFEST.thorn;
+  const asset =
+    manifest?.talk.expressionByWardrobe[avatar.outfit][
+      productionExpression(expression)
+    ] ?? "/art/characters/thorn/talk.webp";
   const [failedAsset, setFailedAsset] = useState<string | null>(null);
   const failed = failedAsset === asset;
   const portraitStyle = {
-    "--portrait-scale":
-      variant === "compact"
-        ? portrait.framing.compactScale
-        : portrait.framing.conversationScale,
-    "--portrait-compact-scale": portrait.framing.compactScale,
-    "--portrait-conversation-scale": portrait.framing.conversationScale,
-    "--portrait-low-landscape-scale":
-      portrait.framing.lowLandscapeScale,
-    "--portrait-x": `${portrait.framing.x}%`,
-    "--portrait-y": `${portrait.framing.y}%`,
-    "--portrait-cheek-y": `${portrait.framing.cheekY}%`,
+    "--portrait-scale": 1,
+    "--portrait-compact-scale": 1,
+    "--portrait-conversation-scale": 1,
+    "--portrait-low-landscape-scale": 1,
+    "--portrait-x": "50%",
+    "--portrait-y": "0%",
+    "--portrait-cheek-y": "28%",
   } as CSSProperties;
 
   return (
@@ -89,15 +108,18 @@ export default function SoulPortrait({
       aria-label={`Разговорный портрет: ${name || "Душа"}; ${visualStateSummary(resolvedVisualState)}`}
     >
       {!failed ? (
-        // Talk is a separate authored asset, never a crop of the Home sprite.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={asset}
-          src={asset}
-          alt=""
-          draggable={false}
-          onError={() => setFailedAsset(asset)}
-        />
+        <span className="authored-portrait-frame" aria-hidden="true">
+          {/* Dialogue art is independently authored; it is never a zoomed crop
+              of the full-body canvas. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="authored-portrait-image"
+            src={asset}
+            alt=""
+            draggable={false}
+            onError={() => setFailedAsset(asset)}
+          />
+        </span>
       ) : (
         <div className="soul-portrait-fallback" aria-hidden="true">
           <span>{name?.slice(0, 1) || "Д"}</span>

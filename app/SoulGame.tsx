@@ -41,11 +41,25 @@ import {
   type ContactKind,
 } from "./home-runtime";
 import {
-  cloneAppearance,
+  BODY_TYPE_OPTIONS,
+  EAR_OPTIONS,
+  HAIR_PRESET_OPTIONS,
+  HALO_OPTIONS,
+  HORN_OPTIONS,
   clothingSlotsForWardrobe,
+  appearanceSignature,
+  applyHairPreset,
   expressionFor,
+  SOUL_GENOME_DESCRIPTORS,
+  SOUL_GENOME_ORDER,
+  TAIL_OPTIONS,
+  WING_OPTIONS,
+  type AppearanceOption,
   type ExpressionId,
   type ExpressionState,
+  type HairPresetId,
+  type SoulAppearance,
+  type SoulGenomeId,
 } from "./soul-visual-system";
 import {
   LOCATION_NAMES,
@@ -58,6 +72,7 @@ import {
   clearGameState,
   currentLocationRuntime,
   currentWorldCleanliness,
+  createAvatarFromGenome,
   createDefaultGameState,
   deriveArchetype,
   emotionalMultiplier,
@@ -69,6 +84,7 @@ import {
   recordSignificantAction,
   saveGameState,
   toneLabel,
+  updateAvatarAppearance,
   type AddressChoice,
   type Archetype,
   type AvatarState,
@@ -135,6 +151,8 @@ type UiMode =
   | "location"
   | "conversation"
   | "minigame";
+
+const POSTGAME_APPEARANCE_FEATURE = "postgame.appearance_editor";
 
 const LOCATION_ORDER: LocationId[] = [
   "room",
@@ -339,23 +357,34 @@ const ACHIEVEMENTS = [
 ] as const;
 
 const CLEAN_TARGETS = [
-  { left: "12%", top: "24%", symbol: "▰" },
-  { left: "77%", top: "19%", symbol: "⌁" },
-  { left: "29%", top: "67%", symbol: "◆" },
-  { left: "63%", top: "73%", symbol: "▱" },
-  { left: "47%", top: "39%", symbol: "●" },
-  { left: "85%", top: "57%", symbol: "×" },
+  { left: "8%", top: "63%", asset: "/art/activities/clean/stain-splash.png", label: "грязный развод" },
+  { left: "28%", top: "72%", asset: "/art/activities/clean/stain-dust.png", label: "комок пыли" },
+  { left: "51%", top: "66%", asset: "/art/activities/clean/stain-boot.png", label: "след обуви" },
+  { left: "75%", top: "75%", asset: "/art/activities/clean/stain-dry.png", label: "засохшее пятно" },
+  { left: "14%", top: "84%", asset: "/art/activities/clean/stain-magic.png", label: "магическую грязь" },
+  { left: "42%", top: "86%", asset: "/art/activities/clean/stain-oil.png", label: "липкое пятно" },
+  { left: "68%", top: "56%", asset: "/art/activities/clean/stain-foam.png", label: "намоченное пятно" },
+  { left: "83%", top: "88%", asset: "/art/activities/clean/stain-wipe.png", label: "остаточный развод" },
 ];
 
 const THOUGHT_TARGETS = [
-  { left: "14%", top: "20%", variant: 0 },
-  { left: "66%", top: "12%", variant: 1 },
-  { left: "38%", top: "31%", variant: 2 },
-  { left: "76%", top: "49%", variant: 3 },
-  { left: "17%", top: "58%", variant: 1 },
-  { left: "47%", top: "69%", variant: 2 },
-  { left: "70%", top: "77%", variant: 0 },
-  { left: "29%", top: "82%", variant: 3 },
+  { left: "3%", top: "14%", asset: "/art/activities/thoughts/cloud-eye.png", size: "large" },
+  { left: "37%", top: "7%", asset: "/art/activities/thoughts/cloud-knot.png", size: "medium" },
+  { left: "70%", top: "14%", asset: "/art/activities/thoughts/cloud-heart.png", size: "large" },
+  { left: "2%", top: "39%", asset: "/art/activities/thoughts/cloud-rain.png", size: "medium" },
+  { left: "72%", top: "40%", asset: "/art/activities/thoughts/cloud-figure.png", size: "medium" },
+  { left: "2%", top: "68%", asset: "/art/activities/thoughts/cloud-lightning.png", size: "small" },
+  { left: "73%", top: "69%", asset: "/art/activities/thoughts/cloud-moon.png", size: "small" },
+];
+
+const WASH_ZONES = [
+  { left: "42%", top: "63%" },
+  { left: "58%", top: "65%" },
+  { left: "50%", top: "70%" },
+  { left: "45%", top: "76%" },
+  { left: "56%", top: "79%" },
+  { left: "48%", top: "86%" },
+  { left: "58%", top: "90%" },
 ];
 
 function cleanName(raw: string): string {
@@ -485,6 +514,7 @@ export default function SoulGame() {
   const [playerNameDraft, setPlayerNameDraft] = useState("");
   const [soulNameDraft, setSoulNameDraft] = useState("");
   const [avatarDraft, setAvatarDraft] = useState<AvatarState | null>(null);
+  const [appearanceEditorOpen, setAppearanceEditorOpen] = useState(false);
   const [bubble, setBubble] = useState<BubbleState | null>(null);
   const [activePanel, setActivePanel] = useState<Panel | null>(null);
   const [activeTalk, setActiveTalk] = useState<TalkTopic | null>(null);
@@ -504,10 +534,10 @@ export default function SoulGame() {
   });
   const previewAvatar = useMemo(() => {
     if (!game) return null;
-    return game.run.phase === "creator" && avatarDraft
+    return (game.run.phase === "creator" || appearanceEditorOpen) && avatarDraft
       ? { ...avatarDraft, confirmed: true }
       : game.run.avatar;
-  }, [avatarDraft, game]);
+  }, [appearanceEditorOpen, avatarDraft, game]);
   const handleAnchorsChange = useCallback((next: SoulScreenAnchors) => {
     setScreenAnchors((current) => {
       const changed =
@@ -1166,39 +1196,89 @@ export default function SoulGame() {
 
   const confirmAvatar = () => {
     if (!game || !avatarDraft) return;
-    const appearance = cloneAppearance("hearth_ram");
     const avatar: AvatarState = {
       ...avatarDraft,
-      ...appearance,
-      body: appearance.bodyType,
-      skin: appearance.skinTone,
-      hair: "long",
-      hairColor: appearance.hairColorPrimary,
-      fantasy: "ram",
-      outfit: "forest",
-      clothingSlots: clothingSlotsForWardrobe("forest"),
       confirmed: true,
+      clothingSlots: clothingSlotsForWardrobe(avatarDraft.outfit),
     };
     const archetype = deriveArchetype(avatar);
     setGame((current) => {
       if (!current) return current;
+      const isFirstEmbodiment = current.run.phase === "creator";
       return {
         ...current,
         run: {
           ...current.run,
           avatar,
           archetype,
-          phase: "body-reveal",
+          phase: isFirstEmbodiment ? "body-reveal" : current.run.phase,
           soulPosition: homePositionFor(current.run.location),
-          relationship: {
-            ...current.run.relationship,
-            emotional: clampStat(current.run.relationship.emotional + 4),
-          },
+          relationship: isFirstEmbodiment
+            ? {
+                ...current.run.relationship,
+                emotional: clampStat(current.run.relationship.emotional + 4),
+              }
+            : current.run.relationship,
         },
-        meta: addAchievement(current.meta, "embodied"),
+        meta: isFirstEmbodiment
+          ? addAchievement(current.meta, "embodied")
+          : current.meta,
       };
     });
+    setAppearanceEditorOpen(false);
+    setActivePanel(null);
+    showBubble(
+      game.run.phase === "creator"
+        ? "Так вот какая я…"
+        : "Вот. Теперь снова похоже на меня.",
+      3600,
+      "joy",
+    );
     playSound("joy");
+  };
+
+  const selectGenome = (genomeId: SoulGenomeId) => {
+    setAvatarDraft((current) =>
+      createAvatarFromGenome(genomeId, current?.outfit ?? "forest", true),
+    );
+    playSound("confirm");
+  };
+
+  const patchAvatarDraft = (patch: Partial<SoulAppearance>) => {
+    setAvatarDraft((current) =>
+      current ? updateAvatarAppearance(current, patch) : current,
+    );
+    playSound("confirm");
+  };
+
+  const selectHairPreset = (presetId: HairPresetId) => {
+    setAvatarDraft((current) =>
+      current
+        ? updateAvatarAppearance(current, applyHairPreset(current, presetId))
+        : current,
+    );
+    playSound("confirm");
+  };
+
+  const openAppearanceEditor = () => {
+    if (!game) return;
+    if (!game.meta.unlockedFeatures.includes(POSTGAME_APPEARANCE_FEATURE)) {
+      showBubble(
+        "Эта форма — часть моего пути. Пересобрать её можно будет только после завершения истории.",
+        4700,
+        "tender",
+      );
+      return;
+    }
+    setAvatarDraft(game.run.avatar);
+    setActivePanel(null);
+    setAppearanceEditorOpen(true);
+  };
+
+  const closeAppearanceEditor = () => {
+    if (!game || game.run.phase === "creator") return;
+    setAvatarDraft(game.run.avatar);
+    setAppearanceEditorOpen(false);
   };
 
   const chooseFirstLocation = (location: LocationId) => {
@@ -1782,6 +1862,19 @@ export default function SoulGame() {
     ],
   );
 
+  useEffect(() => {
+    if (!movement) return;
+    // Route completion is gameplay-critical. A pose texture swap may remount
+    // Phaser mid-tween on a slow phone, so React owns a token-safe watchdog in
+    // addition to the renderer callback. Normal completion clears this timer.
+    const command = movement;
+    const timer = window.setTimeout(
+      () => handleMovementComplete(command),
+      command.durationMs + 420,
+    );
+    return () => window.clearTimeout(timer);
+  }, [handleMovementComplete, movement]);
+
   const upgradeSelectedObject = useCallback(() => {
     if (!game || !homeRuntime.selectedObjectId) return;
     const object =
@@ -1957,6 +2050,7 @@ export default function SoulGame() {
     audioRef.current = null;
     setAudioStarted(false);
     setActivePanel(null);
+    setAppearanceEditorOpen(false);
     setActiveTalk(null);
     setTalkResponse(null);
     setConversationSettingsOpen(false);
@@ -2325,14 +2419,7 @@ export default function SoulGame() {
   const canvasKey = [
     game.run.createdAt,
     game.run.location ?? "signal",
-    previewAvatar.genomeId,
-    previewAvatar.body,
-    previewAvatar.faceShape,
-    previewAvatar.eyeShape,
-    previewAvatar.skin,
-    previewAvatar.hair,
-    previewAvatar.hairColor,
-    previewAvatar.fantasy,
+    appearanceSignature(previewAvatar),
     previewAvatar.outfit,
     previewAvatar.confirmed ? "body" : "orb",
     daypart,
@@ -2351,9 +2438,11 @@ export default function SoulGame() {
     game.run.needs.leisure,
     game.run.needs.energy,
   );
-  const uiMode: UiMode = miniGame
-    ? "minigame"
-    : activeTalk
+  const uiMode: UiMode = appearanceEditorOpen
+    ? "creator"
+    : miniGame
+      ? "minigame"
+      : activeTalk
       ? "conversation"
       : game.run.phase === "creator"
         ? "creator"
@@ -2428,7 +2517,6 @@ export default function SoulGame() {
     >
       <div className="ambient ambient-one" aria-hidden="true" />
       <div className="ambient ambient-two" aria-hidden="true" />
-      <div className="scanlines" aria-hidden="true" />
 
       {uiMode === "story" && (
         <div className="story-nameplate" aria-hidden="true">
@@ -2448,7 +2536,7 @@ export default function SoulGame() {
           <strong>{game.meta.coins.toLocaleString("ru-RU")}</strong>
         </div>
         <div className="soul-title">
-          <p className="eyebrow">ДУША · ALPHA 0.5</p>
+          <p className="eyebrow">ДУША · ALPHA 0.8</p>
           <h1>{game.run.soulName || "Незнакомка"}</h1>
         </div>
         <div className="header-actions">
@@ -2554,9 +2642,7 @@ export default function SoulGame() {
             awakened={game.run.phase !== "signal"}
             excited={feeding}
             avatar={previewAvatar}
-            useIllustratedModel={
-              previewAvatar.confirmed && previewAvatar.fantasy === "ram"
-            }
+            useIllustratedModel={previewAvatar.confirmed}
             location={game.run.location}
             daypart={daypart}
             bondStage={bondStage}
@@ -2811,9 +2897,40 @@ export default function SoulGame() {
           onClose={() => setActivePanel(null)}
         >
           <p className="panel-intro">
-            Первый набор образов для барашка. Выбор сохраняется вместе с этим
-            прохождением.
+            Внешность, выбранная при воплощении, остаётся частью текущего
+            прохождения. Примерка временно закрыта до экспорта одежды на новый
+            canvas — старые слои больше не накладываются поверх тела.
           </p>
+          {game.meta.unlockedFeatures.includes(
+            POSTGAME_APPEARANCE_FEATURE,
+          ) ? (
+            <button
+              type="button"
+              className="appearance-editor-button"
+              onClick={openAppearanceEditor}
+            >
+              <span aria-hidden="true">
+                {SOUL_GENOME_DESCRIPTORS[game.run.avatar.genomeId].mark}
+              </span>
+              <div>
+                <strong>Пересобрать внешность</strong>
+                <small>Новая игра+ · возможность открыта</small>
+              </div>
+              <b>открыть ›</b>
+            </button>
+          ) : (
+            <div className="appearance-editor-locked" role="note">
+              <span aria-hidden="true">◇</span>
+              <div>
+                <strong>Форма Души закреплена</strong>
+                <small>
+                  Пересборка внешности откроется после завершения истории.
+                  Гардероб никогда не разблокирует смену формы раньше финала.
+                </small>
+              </div>
+              <b>ПОСЛЕ ИГРЫ</b>
+            </div>
+          )}
           <div className="outfit-list">
             {OUTFIT_OPTIONS.map((outfit) => {
               const selected = game.run.avatar.outfit === outfit.id;
@@ -2823,13 +2940,14 @@ export default function SoulGame() {
                   type="button"
                   className={`outfit-card outfit-${outfit.id} ${selected ? "selected" : ""}`}
                   onClick={() => changeOutfit(outfit.id)}
+                  disabled
                 >
                   <span aria-hidden="true">{outfit.icon}</span>
                   <div>
                     <strong>{outfit.label}</strong>
                     <small>{outfit.subtitle}</small>
                   </div>
-                  <b>{selected ? "на мне" : "примерить"}</b>
+                  <b>{selected ? "база" : "арт готовится"}</b>
                 </button>
               );
             })}
@@ -2929,7 +3047,7 @@ export default function SoulGame() {
             </div>
             <div>
               <dt>Версия</dt>
-              <dd>Alpha 0.5 · Живой дом</dd>
+              <dd>Alpha 0.8 · Визуальный фундамент</dd>
             </div>
           </dl>
           <button
@@ -2945,8 +3063,16 @@ export default function SoulGame() {
         </UtilityPanel>
       )}
 
-      {uiMode === "creator" && game.run.phase === "creator" && avatarDraft && (
-        <CreatorOverlay onConfirm={confirmAvatar} />
+      {uiMode === "creator" && avatarDraft && (
+        <CreatorOverlay
+          avatar={avatarDraft}
+          isFirstEmbodiment={game.run.phase === "creator"}
+          onSelect={selectGenome}
+          onPatch={patchAvatarDraft}
+          onHairPreset={selectHairPreset}
+          onConfirm={confirmAvatar}
+          onCancel={closeAppearanceEditor}
+        />
       )}
 
       {uiMode === "location" && game.run.phase === "location-choice" && (
@@ -3051,6 +3177,8 @@ export default function SoulGame() {
       {uiMode === "minigame" && miniGame && (
         <MiniGameOverlay
           kind={miniGame}
+          avatar={game.run.avatar}
+          location={game.run.location ?? "room"}
           collected={collectedTargets}
           washProgress={washProgress}
           onCollect={collectTarget}
@@ -3409,53 +3537,250 @@ function NeedMeter({
   );
 }
 
-function CreatorOverlay({ onConfirm }: { onConfirm: () => void }) {
+function CreatorOverlay({
+  avatar,
+  isFirstEmbodiment,
+  onSelect,
+  onPatch,
+  onHairPreset,
+  onConfirm,
+  onCancel,
+}: {
+  avatar: AvatarState;
+  isFirstEmbodiment: boolean;
+  onSelect: (genomeId: SoulGenomeId) => void;
+  onPatch: (patch: Partial<SoulAppearance>) => void;
+  onHairPreset: (presetId: HairPresetId) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  type CreatorTab = "body" | "hair" | "fantasy";
+  const [activeTab, setActiveTab] = useState<CreatorTab>("body");
+  const selected = SOUL_GENOME_DESCRIPTORS[avatar.genomeId];
+  const tabs: { id: CreatorTab; label: string; mark: string }[] = [
+    { id: "body", label: "Тело", mark: "I" },
+    { id: "hair", label: "Волосы", mark: "≈" },
+    { id: "fantasy", label: "Особенности", mark: "✧" },
+  ];
+  const productionBodies = BODY_TYPE_OPTIONS.filter(
+    (option) => option.id !== "plush",
+  );
+  const productionEars = EAR_OPTIONS.filter(
+    (option) => option.id !== "webbed",
+  );
+  const productionHalos = HALO_OPTIONS.filter(
+    (option) => option.id !== "pixel",
+  );
+  const productionWings = WING_OPTIONS.filter(
+    (option) => option.id !== "small",
+  );
+
   return (
-    <section className="creator-overlay">
+    <section
+      className="creator-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="creator-title"
+    >
       <div className="creator-heading">
-        <p className="panel-kicker">ПОИСК СЕБЯ</p>
-        <h2>Первая форма откликается</h2>
+        <div>
+          <p className="panel-kicker">CHARACTER CONTRACT V2 · ВЕРТИКАЛЬНЫЙ СРЕЗ</p>
+          <h2 id="creator-title">
+            {isFirstEmbodiment ? "Собери свою Душу" : "Пересобрать форму"}
+          </h2>
+        </div>
+        {!isFirstEmbodiment && (
+          <button
+            className="creator-close"
+            type="button"
+            onClick={onCancel}
+            aria-label="Закрыть редактор без сохранения"
+          >
+            ×
+          </button>
+        )}
         <p>
-          Пока из света уверенно собирается один законченный геном. Остальные
-          формы ещё существуют как эскизы и появятся, когда получат совместимые
-          тела, лица и одежду.
+          Здесь показаны только слои, уже приведённые к единому холсту
+          256×420 и общему root. Непроверенные варианты временно скрыты, чтобы
+          редактор больше не собирал анатомический Франкенштейн.
         </p>
       </div>
-      <div className="creator-genome-card">
-        <div className="creator-genome-mark" aria-hidden="true">
-          ♈
-        </div>
-        <div>
-          <p className="panel-kicker">ГЕНОМ 01 · БАРАШЕК</p>
-          <h3>Тёплая хранительница</h3>
-          <p>
-            Фигуристый мягкий силуэт, сердцевидное лицо, миндалевидные зелёные
-            глаза, медные кудри, шерстяные уши и витые рога.
-          </p>
-        </div>
+
+      <div className="creator-preset-row" aria-label="Готовые основы">
+        <span>ГОТОВЫЕ ОСНОВЫ</span>
+        {SOUL_GENOME_ORDER.map((genomeId) => {
+          const genome = SOUL_GENOME_DESCRIPTORS[genomeId];
+          const isSelected = genomeId === avatar.genomeId;
+
+          return (
+            <button
+              key={genomeId}
+              type="button"
+              className={`creator-preset-chip ${isSelected ? "selected" : ""}`}
+              style={
+                {
+                  "--genome-color-a": genome.palette[0],
+                  "--genome-color-b": genome.palette[1],
+                } as CSSProperties
+              }
+              onClick={() => onSelect(genomeId)}
+              aria-pressed={isSelected}
+            >
+              <i aria-hidden="true">{genome.mark}</i>
+              <span>{genome.label}</span>
+            </button>
+          );
+        })}
       </div>
-      <div className="creator-trait-grid" aria-label="Черты первой формы">
-        <span>
-          <b>Тело</b>
-          фигуристое
-        </span>
-        <span>
-          <b>Лицо</b>
-          сердцевидное
-        </span>
-        <span>
-          <b>Глаза</b>
-          миндалевидные
-        </span>
-        <span>
-          <b>Фэнтези</b>
-          барашек
-        </span>
+
+      <nav className="creator-layer-tabs" aria-label="Слои внешности">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className={activeTab === tab.id ? "selected" : ""}
+            onClick={() => setActiveTab(tab.id)}
+            aria-pressed={activeTab === tab.id}
+          >
+            <i aria-hidden="true">{tab.mark}</i>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="creator-layer-panel" data-creator-tab={activeTab}>
+        {activeTab === "body" && (
+          <>
+            <CreatorOptionSection
+              title="Телосложение"
+              options={productionBodies}
+              value={avatar.bodyType}
+              onSelect={(bodyType) => onPatch({ bodyType })}
+            />
+          </>
+        )}
+
+        {activeTab === "hair" && (
+          <CreatorOptionSection
+            title="Причёска"
+            options={HAIR_PRESET_OPTIONS}
+            value={hairPresetForAvatar(avatar)}
+            onSelect={onHairPreset}
+          />
+        )}
+
+        {activeTab === "fantasy" && (
+          <>
+            <CreatorOptionSection
+              title="Уши"
+              options={productionEars}
+              value={avatar.earType}
+              onSelect={(earType) => onPatch({ earType })}
+              compact
+            />
+            <CreatorOptionSection
+              title="Рога"
+              options={HORN_OPTIONS}
+              value={avatar.horns}
+              onSelect={(horns) => onPatch({ horns })}
+              compact
+            />
+            <CreatorOptionSection
+              title="Нимб"
+              options={productionHalos}
+              value={avatar.halo}
+              onSelect={(halo) => onPatch({ halo })}
+              compact
+            />
+            <CreatorOptionSection
+              title="Крылья"
+              options={productionWings}
+              value={avatar.wings}
+              onSelect={(wings) => onPatch({ wings })}
+              compact
+            />
+            <CreatorOptionSection
+              title="Хвост"
+              options={TAIL_OPTIONS}
+              value={avatar.tail}
+              onSelect={(tail) => onPatch({ tail })}
+              compact
+            />
+          </>
+        )}
+
+      </div>
+
+      <div className="creator-art-contract-note" role="note">
+        Лицо, оттенки кожи и отдельная одежда вернутся по одному после
+        экспорта на этот же skeleton. Старые несовместимые файлы исключены из
+        production-рендера, а не замаскированы CSS-сдвигами.
+      </div>
+
+      <div className="creator-lock-note" role="note">
+        <span aria-hidden="true">◇</span>
+        <p>
+          <strong>Основа: {selected.label}.</strong> После воплощения внешность
+          закрепится до завершения истории. Гардероб не меняет форму Души;
+          совместимая одежда вернётся после отдельного v2-экспорта.
+        </p>
       </div>
       <button className="creator-confirm" type="button" onClick={onConfirm}>
-        Да. Это я
+        {isFirstEmbodiment ? "Воплотить эту Душу" : "Сохранить новую форму"}
         <span aria-hidden="true">›</span>
       </button>
+    </section>
+  );
+}
+
+function hairPresetForAvatar(avatar: AvatarState): HairPresetId {
+  if (avatar.hairGathered === "tail") return "silver_ponytail";
+  if (avatar.hairGathered === "braid") return "rose_braid";
+  if (avatar.hairGathered === "bun") return "chestnut_bun";
+  if (avatar.hairBack === "bob" || avatar.hairBack === "short") {
+    return "black_bob";
+  }
+  return "copper_waves";
+}
+
+function CreatorOptionSection<T extends string>({
+  title,
+  options,
+  value,
+  onSelect,
+  compact = false,
+}: {
+  title: string;
+  options: AppearanceOption<T>[];
+  value: T;
+  onSelect: (value: T) => void;
+  compact?: boolean;
+}) {
+  return (
+    <section className="creator-option-section">
+      <h3>{title}</h3>
+      <div className={`creator-option-grid ${compact ? "compact" : ""}`}>
+        {options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            className={value === option.id ? "selected" : ""}
+            onClick={() => onSelect(option.id)}
+            aria-pressed={value === option.id}
+          >
+            <i
+              aria-hidden="true"
+              style={option.swatch ? { background: option.swatch } : undefined}
+            >
+              {option.swatch ? "" : (option.mark ?? "◇")}
+            </i>
+            <span>
+              <strong>{option.label}</strong>
+              {!compact && <small>{option.detail}</small>}
+            </span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }
@@ -3500,6 +3825,8 @@ function LocationChoice({
 
 function MiniGameOverlay({
   kind,
+  avatar,
+  location,
   collected,
   washProgress,
   onCollect,
@@ -3509,6 +3836,8 @@ function MiniGameOverlay({
   onWashMove,
 }: {
   kind: MiniGame;
+  avatar: AvatarState;
+  location: LocationId;
   collected: number[];
   washProgress: number;
   onCollect: (index: number, required: number, kind: MiniGame) => void;
@@ -3518,7 +3847,9 @@ function MiniGameOverlay({
   onWashMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
   return (
-    <section className={`minigame-overlay minigame-${kind}`}>
+    <section
+      className={`minigame-overlay minigame-${kind} minigame-location-${location}`}
+    >
       <header>
         <div>
           <p className="panel-kicker">МИНИ-ИГРА</p>
@@ -3527,7 +3858,7 @@ function MiniGameOverlay({
               ? "Цифровой субботник"
               : kind === "wash"
                 ? "Пиксельный душ"
-                : "Суетные мысли"}
+                : "Развеять суетные мысли"}
           </h2>
         </div>
         <button type="button" onClick={onClose} aria-label="Выйти из игры">
@@ -3538,9 +3869,10 @@ function MiniGameOverlay({
       {kind === "clean" && (
         <>
           <p className="minigame-instruction">
-            Найди весь мусор: {collected.length} / {CLEAN_TARGETS.length}
+            Очисти пятна: {collected.length} / {CLEAN_TARGETS.length}
           </p>
           <div className="target-field">
+            <ActivitySoulFigure avatar={avatar} kind="clean" />
             {CLEAN_TARGETS.map((target, index) =>
               collected.includes(index) ? null : (
                 <button
@@ -3551,9 +3883,10 @@ function MiniGameOverlay({
                   onClick={() =>
                     onCollect(index, CLEAN_TARGETS.length, "clean")
                   }
-                  aria-label={`Убрать мусор ${index + 1}`}
+                  aria-label={`Убрать ${target.label}`}
                 >
-                  {target.symbol}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={target.asset} alt="" draggable={false} />
                 </button>
               ),
             )}
@@ -3567,6 +3900,7 @@ function MiniGameOverlay({
             Лопни мысли: {collected.length} / {THOUGHT_TARGETS.length}
           </p>
           <div className="target-field thought-field">
+            <ActivitySoulFigure avatar={avatar} kind="thoughts" />
             {THOUGHT_TARGETS.map((target, index) =>
               collected.includes(index) ? null : (
                 <button
@@ -3574,14 +3908,18 @@ function MiniGameOverlay({
                   type="button"
                   className="thought-target"
                   style={{ left: target.left, top: target.top }}
-                  data-thought-variant={target.variant}
                   onClick={() =>
                     onCollect(index, THOUGHT_TARGETS.length, "thoughts")
                   }
                   aria-label={`Развеять суетную мысль ${index + 1}`}
                 >
-                  <i aria-hidden="true" />
-                  <b aria-hidden="true" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={target.asset}
+                    alt=""
+                    draggable={false}
+                    data-cloud-size={target.size}
+                  />
                 </button>
               ),
             )}
@@ -3602,16 +3940,23 @@ function MiniGameOverlay({
             onPointerLeave={onWashEnd}
             onPointerMove={onWashMove}
           >
-            <div className="wash-silhouette" aria-hidden="true">
-              <span />
-              <i />
-            </div>
-            {Array.from({ length: 18 }).map((_, index) => (
-              <b
+            <ActivitySoulFigure
+              avatar={avatar}
+              kind="wash"
+              washProgress={washProgress}
+            />
+            <span
+              className="wash-soap-trace"
+              style={{ opacity: Math.max(0.18, 1 - washProgress / 115) }}
+              aria-hidden="true"
+            />
+            {WASH_ZONES.map((zone, index) => (
+              <i
                 key={index}
+                className="wash-zone"
                 style={{
-                  left: `${10 + ((index * 23) % 78)}%`,
-                  top: `${12 + ((index * 37) % 72)}%`,
+                  left: zone.left,
+                  top: zone.top,
                   opacity: Math.max(0, 1 - washProgress / 100),
                 }}
                 aria-hidden="true"
@@ -3624,5 +3969,43 @@ function MiniGameOverlay({
         </>
       )}
     </section>
+  );
+}
+
+function ActivitySoulFigure({
+  avatar,
+  kind,
+  washProgress = 0,
+}: {
+  avatar: AvatarState;
+  kind: MiniGame;
+  washProgress?: number;
+}) {
+  const asset =
+    kind === "thoughts"
+      ? "/art/activities/thoughts/portrait-tension.png"
+      : kind === "wash"
+        ? "/art/activities/wash/bath-back.png"
+        : "/art/activities/clean/half-kneel.png";
+
+  return (
+    <div
+      className={`activity-soul-figure activity-soul-${kind}`}
+      data-activity-pose={
+        kind === "thoughts"
+          ? "thoughts_tension_medium"
+          : kind === "wash"
+            ? "bath_back"
+            : "half_kneel_wipe"
+      }
+      data-genome={avatar.genomeId}
+      style={{ "--wash-clean": washProgress / 100 } as CSSProperties}
+      aria-hidden="true"
+    >
+      {/* Every activity pose is authored on its own canvas. It is not a
+          stretched Home sprite and does not inherit per-layer transforms. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="activity-character-art" src={asset} alt="" draggable={false} />
+    </div>
   );
 }

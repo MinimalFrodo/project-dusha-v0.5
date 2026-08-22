@@ -33,3 +33,22 @@ test("conversation mode replaces interactive HUD and owns separate responsive zo
   assert.match(css, /\.vn-choices button\s*\{[\s\S]*min-height:\s*48px/);
   assert.match(component, /data-ui-mode=\{uiMode\}/);
 });
+
+test("the character editor exposes only contract-approved touch-safe layers", async () => {
+  const css = await readFile("app/ui-layout-v4.css", "utf8");
+  const component = await readFile("app/SoulGame.tsx", "utf8");
+
+  assert.match(component, /SOUL_GENOME_ORDER\.map/);
+  assert.match(component, /createAvatarFromGenome\(/);
+  assert.match(component, /BODY_TYPE_OPTIONS/);
+  assert.match(component, /HAIR_PRESET_OPTIONS/);
+  assert.match(component, /WING_OPTIONS/);
+  assert.doesNotMatch(component, /import \{[\s\S]*FACE_SHAPE_OPTIONS/);
+  assert.match(component, /Собери свою Душу/);
+  assert.match(component, /Лицо, оттенки кожи и отдельная одежда вернутся/);
+  assert.match(component, /POSTGAME_APPEARANCE_FEATURE/);
+  assert.match(component, /Пересборка внешности откроется после завершения истории/);
+  assert.match(css, /\.creator-layer-tabs\s*\{[\s\S]*grid-template-columns/);
+  assert.match(css, /\.creator-option-grid button,[\s\S]*min-height:\s*50px/);
+  assert.match(css, /@media \(max-width:\s*700px\)/);
+});

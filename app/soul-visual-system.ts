@@ -1,3 +1,5 @@
+import { FULL_BODY_CHARACTER_CONTRACT } from "./character-rendering-contract";
+
 export type FaceShape = "oval" | "round" | "heart" | "angular";
 export type EyeShape = "round" | "almond" | "narrow_up";
 export type EyelidState =
@@ -31,7 +33,15 @@ export type ExpressionId =
   | "annoyed"
   | "joy"
   | "sleepy"
-  | "shy_arousal";
+  | "shy_arousal"
+  | "sad"
+  | "angry"
+  | "surprised"
+  | "afraid"
+  | "disgusted"
+  | "skeptical"
+  | "relieved"
+  | "confident";
 export type SoulGenomeId = "hearth_ram" | "starlight" | "thorn" | "tide";
 export type VisualMode = "home" | "talk";
 export type TalkWardrobe = "forest" | "home" | "punk";
@@ -140,16 +150,6 @@ export interface RigPoint {
 }
 
 export interface CharacterAssetManifest {
-  home: {
-    canvas: readonly [number, number];
-    origin: RigPoint;
-    anchors: {
-      headTop: RigPoint;
-      mouth: RigPoint;
-      feet: RigPoint;
-    };
-    idleByWardrobe: Record<TalkWardrobe, string>;
-  };
   talk: {
     canonicalCanvas: readonly [number, number];
     anchors: {
@@ -175,30 +175,304 @@ export interface CharacterAssetManifest {
   };
 }
 
+export interface SoulGenomeDescriptor {
+  id: SoulGenomeId;
+  order: number;
+  mark: string;
+  label: string;
+  title: string;
+  description: string;
+  bodyLabel: string;
+  faceLabel: string;
+  eyesLabel: string;
+  hairLabel: string;
+  fantasyLabel: string;
+  palette: readonly [string, string];
+}
+
+export type HairPresetId =
+  | "copper_waves"
+  | "silver_ponytail"
+  | "black_bob"
+  | "rose_braid"
+  | "chestnut_bun";
+
+export type ModularPoseId =
+  | "idle"
+  | "attentive"
+  | "hungry"
+  | "exhausted"
+  | "bored"
+  | "calm";
+
+export interface AppearanceOption<T extends string> {
+  id: T;
+  label: string;
+  detail: string;
+  swatch?: string;
+  mark?: string;
+}
+
+export interface ModularCharacterLayer {
+  id: string;
+  src: string;
+  z: number;
+  tint?: number;
+  alpha?: number;
+}
+
+export const MODULAR_CHARACTER_RIG = {
+  canvas: [
+    FULL_BODY_CHARACTER_CONTRACT.width,
+    FULL_BODY_CHARACTER_CONTRACT.height,
+  ] as const,
+  origin: {
+    x:
+      FULL_BODY_CHARACTER_CONTRACT.root.x /
+      FULL_BODY_CHARACTER_CONTRACT.width,
+    y:
+      FULL_BODY_CHARACTER_CONTRACT.root.y /
+      FULL_BODY_CHARACTER_CONTRACT.height,
+  },
+  anchors: {
+    headTop: {
+      x:
+        FULL_BODY_CHARACTER_CONTRACT.anchors.head.x /
+        FULL_BODY_CHARACTER_CONTRACT.width,
+      y:
+        FULL_BODY_CHARACTER_CONTRACT.anchors.head.y /
+        FULL_BODY_CHARACTER_CONTRACT.height,
+    },
+    mouth: {
+      x:
+        FULL_BODY_CHARACTER_CONTRACT.anchors.face_center.x /
+        FULL_BODY_CHARACTER_CONTRACT.width,
+      y:
+        (FULL_BODY_CHARACTER_CONTRACT.anchors.face_center.y + 18) /
+        FULL_BODY_CHARACTER_CONTRACT.height,
+    },
+    feet: {
+      x:
+        FULL_BODY_CHARACTER_CONTRACT.anchors.floor.x /
+        FULL_BODY_CHARACTER_CONTRACT.width,
+      y:
+        FULL_BODY_CHARACTER_CONTRACT.anchors.floor.y /
+        FULL_BODY_CHARACTER_CONTRACT.height,
+    },
+  },
+};
+
+export const BODY_TYPE_OPTIONS: AppearanceOption<SoulAppearance["bodyType"]>[] = [
+  { id: "slim", label: "Стройное", detail: "лёгкий силуэт", mark: "I" },
+  { id: "fit", label: "Спортивное", detail: "собранные линии", mark: "II" },
+  { id: "curvy", label: "Пышное", detail: "мягкие формы", mark: "III" },
+  { id: "soft", label: "Песочные часы", detail: "тонкая талия", mark: "IV" },
+  { id: "plush", label: "Плотное", detail: "округлый силуэт", mark: "V" },
+];
+
+export const SKIN_TONE_OPTIONS: AppearanceOption<SoulAppearance["skinTone"]>[] = [
+  { id: "fair", label: "Светлая", detail: "фарфоровый тон", swatch: "#f3c5a8" },
+  { id: "warm", label: "Тёплая", detail: "золотистый тон", swatch: "#d58b62" },
+  { id: "brown", label: "Смуглая", detail: "глубокий тёплый тон", swatch: "#9a5d45" },
+  { id: "crimson", label: "Багряная", detail: "демонический тон", swatch: "#bd5547" },
+];
+
+export const FACE_SHAPE_OPTIONS: AppearanceOption<FaceShape>[] = [
+  { id: "oval", label: "Овальное", detail: "вытянутые мягкие линии", mark: "◇" },
+  { id: "round", label: "Круглое", detail: "мягкие щёки", mark: "○" },
+  { id: "heart", label: "Сердцевидное", detail: "выраженные скулы", mark: "♡" },
+  { id: "angular", label: "Угловатое", detail: "чёткая челюсть", mark: "⬡" },
+];
+
+export const EYE_SHAPE_OPTIONS: AppearanceOption<EyeShape>[] = [
+  { id: "round", label: "Округлые", detail: "открытый взгляд", mark: "●" },
+  { id: "almond", label: "Миндалевидные", detail: "мягкий разрез", mark: "◆" },
+  { id: "narrow_up", label: "Узкие вверх", detail: "хищный наклон", mark: "⌁" },
+];
+
+export const IRIS_COLOR_OPTIONS: AppearanceOption<SoulAppearance["irisColor"]>[] = [
+  { id: "green", label: "Зелёные", detail: "лесной свет", swatch: "#6f9c57" },
+  { id: "amber", label: "Янтарные", detail: "тёплая искра", swatch: "#d49138" },
+  { id: "brown", label: "Карие", detail: "земной тон", swatch: "#70452f" },
+  { id: "blue", label: "Голубые", detail: "холодный свет", swatch: "#73b7df" },
+  { id: "violet", label: "Фиолетовые", detail: "сумеречный свет", swatch: "#9a6ad0" },
+];
+
+export const HAIR_PRESET_OPTIONS: AppearanceOption<HairPresetId>[] = [
+  { id: "copper_waves", label: "Длинные волны", detail: "мягкие свободные локоны", mark: "≈" },
+  { id: "silver_ponytail", label: "Высокий хвост", detail: "длинные собранные пряди", mark: "↟" },
+  { id: "black_bob", label: "Короткий боб", detail: "асимметричная чёлка", mark: "◒" },
+  { id: "rose_braid", label: "Кудри с косой", detail: "объём и боковая коса", mark: "∞" },
+  { id: "chestnut_bun", label: "Высокий пучок", detail: "рабочая собранность", mark: "♨" },
+];
+
+export const HAIR_COLOR_OPTIONS: AppearanceOption<SoulAppearance["hairColorPrimary"]>[] = [
+  { id: "silver", label: "Серебро", detail: "холодный свет", swatch: "#d8d5e5" },
+  { id: "black", label: "Чёрный", detail: "угольный тон", swatch: "#27232b" },
+  { id: "auburn", label: "Медь", detail: "рыжевато-каштановый", swatch: "#a75132" },
+  { id: "rose", label: "Роза", detail: "розово-сливовый", swatch: "#b95078" },
+];
+
+export const EAR_OPTIONS: AppearanceOption<SoulAppearance["earType"]>[] = [
+  { id: "human", label: "Обычные", detail: "без отдельного модуля", mark: "·" },
+  { id: "ram", label: "Бараньи", detail: "мягкие вытянутые уши", mark: "♈" },
+  { id: "elf", label: "Эльфийские", detail: "длинные острые уши", mark: "⌁" },
+  { id: "webbed", label: "Перепончатые", detail: "водная вариация", mark: "≈" },
+];
+
+export const HORN_OPTIONS: AppearanceOption<SoulAppearance["horns"]>[] = [
+  { id: "none", label: "Без рогов", detail: "чистый силуэт", mark: "·" },
+  { id: "ram", label: "Витые", detail: "крупные бараньи рога", mark: "♈" },
+  { id: "demonic", label: "Демонические", detail: "вытянутые тёмные рога", mark: "ϟ" },
+];
+
+export const HALO_OPTIONS: AppearanceOption<SoulAppearance["halo"]>[] = [
+  { id: "none", label: "Без нимба", detail: "ничего над головой", mark: "·" },
+  { id: "light", label: "Золотой", detail: "мягкое кольцо света", mark: "✧" },
+  { id: "pixel", label: "Пиксельный", detail: "мерцающий контур", mark: "✦" },
+];
+
+export const WING_OPTIONS: AppearanceOption<SoulAppearance["wings"]>[] = [
+  { id: "none", label: "Без крыльев", detail: "свободная спина", mark: "·" },
+  { id: "angel", label: "Ангельские", detail: "светлые перья", mark: "♢" },
+  { id: "demon", label: "Демонические", detail: "кожистые перепонки", mark: "ϟ" },
+  { id: "fairy", label: "Фейские", detail: "прозрачное мерцание", mark: "✧" },
+  { id: "small", label: "Малые", detail: "компактные крылья", mark: "˄" },
+];
+
+export const TAIL_OPTIONS: AppearanceOption<SoulAppearance["tail"]>[] = [
+  { id: "none", label: "Без хвоста", detail: "чистый силуэт", mark: "·" },
+  { id: "fluffy", label: "Пушистый", detail: "тёплый звериный хвост", mark: "〰" },
+  { id: "demon", label: "Демонический", detail: "тонкий хвост со стрелой", mark: "↝" },
+  { id: "fantasy", label: "Водяной", detail: "живая волна", mark: "≈" },
+];
+
+export const SOUL_GENOME_ORDER: SoulGenomeId[] = [
+  "hearth_ram",
+  "starlight",
+  "thorn",
+  "tide",
+];
+
+export const SOUL_GENOME_DESCRIPTORS: Record<
+  SoulGenomeId,
+  SoulGenomeDescriptor
+> = {
+  hearth_ram: {
+    id: "hearth_ram",
+    order: 1,
+    mark: "♈",
+    label: "Барашек",
+    title: "Тёплая хранительница",
+    description:
+      "Мягкая земная Душа с медными локонами, зелёным взглядом и упрямым достоинством.",
+    bodyLabel: "фигурное",
+    faceLabel: "сердцевидное",
+    eyesLabel: "миндалевидные",
+    hairLabel: "медные волны",
+    fantasyLabel: "витые рога и уши",
+    palette: ["#b86d43", "#ddbd77"],
+  },
+  starlight: {
+    id: "starlight",
+    order: 2,
+    mark: "✧",
+    label: "Звёздная",
+    title: "Тихая проводница",
+    description:
+      "Светлая и внимательная Душа с серебряными волосами, небесным взглядом и тонким нимбом.",
+    bodyLabel: "стройное",
+    faceLabel: "овальное",
+    eyesLabel: "округлые",
+    hairLabel: "серебряные прямые",
+    fantasyLabel: "нимб и малые крылья",
+    palette: ["#b9adff", "#dff8ff"],
+  },
+  thorn: {
+    id: "thorn",
+    order: 3,
+    mark: "ϟ",
+    label: "Шип",
+    title: "Непокорная искра",
+    description:
+      "Собранная и колкая Душа с хищным янтарным взглядом, короткими волосами и демоническими чертами.",
+    bodyLabel: "атлетичное",
+    faceLabel: "угловатое",
+    eyesLabel: "узкие, вверх",
+    hairLabel: "короткие чёрные",
+    fantasyLabel: "рога, крылья и хвост",
+    palette: ["#8f334d", "#e09a6f"],
+  },
+  tide: {
+    id: "tide",
+    order: 4,
+    mark: "≈",
+    label: "Прилив",
+    title: "Мягкая сновидица",
+    description:
+      "Спокойная глубокая Душа с розово-сливовыми кудрями, тёплой кожей и фейским мерцанием.",
+    bodyLabel: "мягкое",
+    faceLabel: "круглое",
+    eyesLabel: "миндалевидные",
+    hairLabel: "кудри с боковой косой",
+    fantasyLabel: "эльфийские уши и крылья",
+    palette: ["#8e5bb3", "#6fd2c2"],
+  },
+};
+
 const FOREST_TALK_ASSETS: Record<ProductionExpression, string> = {
   neutral: "/art/talk/ram-neutral.png",
   warm: "/art/talk/ram-warm.png",
   concerned: "/art/talk/ram-concerned.png",
 };
 
+function createSinglePackManifest(
+  genomeId: Exclude<SoulGenomeId, "hearth_ram">,
+  framing: {
+    x: number;
+    y: number;
+    cheekY: number;
+  },
+): CharacterAssetManifest {
+  const talkAsset = `/art/characters/${genomeId}/talk.webp`;
+  const expressions: Record<ProductionExpression, string> = {
+    neutral: talkAsset,
+    warm: talkAsset,
+    concerned: talkAsset,
+  };
+  const wardrobeFraming = {
+    conversationScale: 1,
+    compactScale: 1,
+    lowLandscapeScale: 1,
+    ...framing,
+  };
+
+  return {
+    talk: {
+      canonicalCanvas: [1120, 1400],
+      anchors: {
+        faceCenter: { x: 0.5, y: 0.23 },
+        mouth: { x: 0.5, y: 0.3 },
+        bustBottom: { x: 0.5, y: 1 },
+      },
+      expressionByWardrobe: {
+        forest: expressions,
+        home: expressions,
+        punk: expressions,
+      },
+      framingByWardrobe: {
+        forest: wardrobeFraming,
+        home: wardrobeFraming,
+        punk: wardrobeFraming,
+      },
+    },
+  };
+}
+
 export const CHARACTER_ASSET_MANIFEST: Partial<
   Record<SoulGenomeId, CharacterAssetManifest>
 > = {
   hearth_ram: {
-    home: {
-      canvas: [941, 1672],
-      origin: { x: 0.483, y: 0.941 },
-      anchors: {
-        headTop: { x: 0.5, y: 0.075 },
-        mouth: { x: 0.5, y: 0.176 },
-        feet: { x: 0.5, y: 0.941 },
-      },
-      idleByWardrobe: {
-        forest: "/art/ram-forest.png",
-        home: "/art/ram-home.png",
-        punk: "/art/ram-punk.png",
-      },
-    },
     talk: {
       canonicalCanvas: [1120, 1400],
       anchors: {
@@ -247,6 +521,21 @@ export const CHARACTER_ASSET_MANIFEST: Partial<
       },
     },
   },
+  starlight: createSinglePackManifest("starlight", {
+    x: 50,
+    y: 5,
+    cheekY: 29,
+  }),
+  thorn: createSinglePackManifest("thorn", {
+    x: 50,
+    y: 5,
+    cheekY: 29,
+  }),
+  tide: createSinglePackManifest("tide", {
+    x: 50,
+    y: 5,
+    cheekY: 30,
+  }),
 };
 
 export const VISUAL_LAYER_STACK = [
@@ -501,6 +790,65 @@ export function expressionFor(expressionId: ExpressionId): ExpressionState {
       sweatLevel: 1,
       extraFX: ["heart"],
     },
+    sad: {
+      browState: "worried",
+      eyelidStateLeft: "half_deep",
+      eyelidStateRight: "half_deep",
+      gazeDirection: "down",
+      mouthState: "sad",
+      tearsLevel: 1,
+    },
+    angry: {
+      browState: "angry",
+      eyelidStateLeft: "squint_angry",
+      eyelidStateRight: "squint_angry",
+      gazeDirection: "center",
+      mouthState: "tense",
+    },
+    surprised: {
+      browState: "raised",
+      eyelidStateLeft: "wide",
+      eyelidStateRight: "wide",
+      pupilScale: "narrow",
+      mouthState: "surprised",
+    },
+    afraid: {
+      browState: "worried",
+      eyelidStateLeft: "wide_fear",
+      eyelidStateRight: "wide_fear",
+      pupilScale: "narrow",
+      mouthState: "parted",
+      sweatLevel: 1,
+      extraFX: ["tremble"],
+    },
+    disgusted: {
+      browState: "asymmetric",
+      eyelidStateLeft: "squint_focus",
+      eyelidStateRight: "half_deep",
+      gazeDirection: "left",
+      mouthState: "pout",
+    },
+    skeptical: {
+      browState: "asymmetric",
+      eyelidStateLeft: "half_relaxed",
+      eyelidStateRight: "squint_focus",
+      gazeDirection: "right",
+      mouthState: "smirk",
+    },
+    relieved: {
+      browState: "soft",
+      eyelidStateLeft: "closed_relaxed",
+      eyelidStateRight: "closed_relaxed",
+      mouthState: "soft_smile",
+      extraFX: ["sparkle"],
+    },
+    confident: {
+      browState: "focused",
+      eyelidStateLeft: "half_relaxed",
+      eyelidStateRight: "half_relaxed",
+      gazeDirection: "center",
+      mouthState: "smirk",
+    },
   };
 
   return {
@@ -526,18 +874,6 @@ export function productionExpressionFor(
     return "warm";
   }
   return "neutral";
-}
-
-export function homeModelDefinition(
-  genomeId: SoulGenomeId,
-  outfit: TalkWardrobe,
-) {
-  const manifest = CHARACTER_ASSET_MANIFEST[genomeId];
-  if (!manifest) return null;
-  return {
-    src: manifest.home.idleByWardrobe[outfit],
-    rig: manifest.home,
-  };
 }
 
 export function talkPortraitDefinition(
@@ -619,4 +955,197 @@ export function visualAssetName(
   side = "pair",
 ): string {
   return `${mode}_${category}_${type}_${state}_${variant}_${side}.png`;
+}
+
+const HAIR_PRESET_TRAITS: Record<
+  HairPresetId,
+  Pick<
+    SoulAppearance,
+    | "hairBack"
+    | "hairFront"
+    | "hairSide"
+    | "hairGathered"
+    | "hairTexture"
+  >
+> = {
+  copper_waves: {
+    hairBack: "long",
+    hairFront: "soft_bangs",
+    hairSide: "long",
+    hairGathered: "none",
+    hairTexture: "wavy",
+  },
+  silver_ponytail: {
+    hairBack: "long",
+    hairFront: "open",
+    hairSide: "soft",
+    hairGathered: "tail",
+    hairTexture: "straight",
+  },
+  black_bob: {
+    hairBack: "bob",
+    hairFront: "side_bangs",
+    hairSide: "soft",
+    hairGathered: "none",
+    hairTexture: "straight",
+  },
+  rose_braid: {
+    hairBack: "shoulder",
+    hairFront: "soft_bangs",
+    hairSide: "long",
+    hairGathered: "braid",
+    hairTexture: "curly",
+  },
+  chestnut_bun: {
+    hairBack: "shoulder",
+    hairFront: "soft_bangs",
+    hairSide: "soft",
+    hairGathered: "bun",
+    hairTexture: "wavy",
+  },
+};
+
+export function hairPresetForAppearance(
+  appearance: SoulAppearance,
+): HairPresetId {
+  if (appearance.hairGathered === "tail") return "silver_ponytail";
+  if (appearance.hairGathered === "braid") return "rose_braid";
+  if (appearance.hairGathered === "bun") return "chestnut_bun";
+  if (appearance.hairBack === "bob" || appearance.hairBack === "short") {
+    return "black_bob";
+  }
+  return "copper_waves";
+}
+
+export function applyHairPreset<T extends SoulAppearance>(
+  appearance: T,
+  presetId: HairPresetId,
+): T {
+  return {
+    ...appearance,
+    ...HAIR_PRESET_TRAITS[presetId],
+  };
+}
+
+const SKIN_TINTS: Record<SoulAppearance["skinTone"], number> = {
+  fair: 0xffd9c2,
+  warm: 0xffb982,
+  brown: 0xc77f62,
+  crimson: 0xdb6658,
+};
+
+const HAIR_TINTS: Record<SoulAppearance["hairColorPrimary"], number> = {
+  silver: 0xe4e0f0,
+  black: 0x363039,
+  auburn: 0xb55b39,
+  rose: 0xd45f8a,
+};
+
+const CSS_TINT_FILTERS: Record<number, string> = {
+  [SKIN_TINTS.fair]: "sepia(.18) saturate(1.08) brightness(1.08)",
+  [SKIN_TINTS.warm]: "sepia(.28) saturate(1.18) brightness(.98)",
+  [SKIN_TINTS.brown]: "sepia(.42) saturate(1.3) brightness(.72)",
+  [SKIN_TINTS.crimson]: "sepia(.35) saturate(1.65) hue-rotate(320deg) brightness(.88)",
+  [HAIR_TINTS.silver]: "grayscale(1) brightness(1.38) contrast(.82)",
+  [HAIR_TINTS.black]: "grayscale(1) brightness(.36) contrast(1.25)",
+  [HAIR_TINTS.auburn]: "sepia(1) saturate(2.8) hue-rotate(330deg) brightness(.72)",
+  [HAIR_TINTS.rose]: "sepia(1) saturate(2.7) hue-rotate(285deg) brightness(.88)",
+};
+
+export function cssFilterForLayer(layer: ModularCharacterLayer): string | undefined {
+  return layer.tint === undefined ? undefined : CSS_TINT_FILTERS[layer.tint];
+}
+
+function fantasyLayers(appearance: SoulAppearance): ModularCharacterLayer[] {
+  const backRoot = "/art/characters/v2/fullbody/fantasy_back";
+  const midRoot = "/art/characters/v2/fullbody/fantasy_mid";
+  const frontRoot = "/art/characters/v2/fullbody/fantasy_front";
+  const layers: ModularCharacterLayer[] = [];
+
+  if (appearance.tail === "fluffy") {
+    layers.push({ id: "tail-fluffy", src: `${backRoot}/tail-fluffy.png`, z: 4 });
+  } else if (appearance.tail === "demon") {
+    layers.push({ id: "tail-demon", src: `${backRoot}/tail-demon.png`, z: 4 });
+  } else if (appearance.tail === "fantasy" || appearance.tail === "segmented") {
+    layers.push({ id: "tail-water", src: `${backRoot}/tail-water.png`, z: 4 });
+  }
+
+  if (appearance.wings === "angel" || appearance.wings === "small") {
+    layers.push({ id: "wings-angel", src: `${backRoot}/wings-angel.png`, z: 6 });
+  } else if (appearance.wings === "demon") {
+    layers.push({ id: "wings-demon", src: `${backRoot}/wings-demon.png`, z: 6 });
+  } else if (appearance.wings === "fairy") {
+    layers.push({ id: "wings-fairy", src: `${backRoot}/wings-fairy.png`, z: 6 });
+  }
+
+  if (appearance.earType === "ram") {
+    layers.push({ id: "ears-ram", src: `${midRoot}/ears-ram.png`, z: 16 });
+  } else if (appearance.earType === "elf" || appearance.earType === "webbed") {
+    layers.push({ id: "ears-elf", src: `${midRoot}/ears-elf.png`, z: 16 });
+  }
+
+  if (appearance.horns === "ram") {
+    layers.push({ id: "horns-ram", src: `${midRoot}/horns-ram.png`, z: 18 });
+  } else if (appearance.horns !== "none") {
+    layers.push({ id: "horns-demon", src: `${midRoot}/horns-demon.png`, z: 25 });
+  }
+
+  if (appearance.halo !== "none") {
+    layers.push({ id: "halo", src: `${frontRoot}/halo.png`, z: 42 });
+  }
+
+  return layers;
+}
+
+export function modularCharacterLayers(
+  appearance: SoulAppearance,
+  _outfit: TalkWardrobe,
+  _pose: ModularPoseId = "idle",
+  _expressionId: ExpressionId = "neutral",
+): ModularCharacterLayer[] {
+  void _pose;
+  void _expressionId;
+  const root = "/art/characters/v2/fullbody";
+  const hairPreset = hairPresetForAppearance(appearance);
+  const fantasy = fantasyLayers(appearance);
+  // The rejected Alpha 0.7 pack baked eyes, clothes and sometimes a complete
+  // second person into nominal "layers". V2 deliberately exposes only layers
+  // whose authored anchors are validated. Unsupported selections stay in save
+  // data for migration, but are never stacked into a visual Frankenstein.
+  const bodyType = appearance.bodyType === "plush" ? "soft" : appearance.bodyType;
+  const layers: ModularCharacterLayer[] = [
+    ...fantasy.filter((layer) => layer.z < 20),
+    {
+      id: `core-${bodyType}`,
+      src: `${root}/core/${bodyType}.png`,
+      z: 20,
+    },
+    ...fantasy.filter((layer) => layer.z >= 20 && layer.z < 30),
+    {
+      id: `hair-${hairPreset}`,
+      src: `${root}/hair/${hairPreset}.png`,
+      z: 30,
+    },
+    ...fantasy.filter((layer) => layer.z >= 30),
+  ];
+
+  return layers.sort((a, b) => a.z - b.z);
+}
+
+export function appearanceSignature(appearance: SoulAppearance): string {
+  return [
+    appearance.bodyType,
+    appearance.skinTone,
+    appearance.faceShape,
+    appearance.eyeShape,
+    appearance.irisColor,
+    hairPresetForAppearance(appearance),
+    appearance.hairColorPrimary,
+    appearance.earType,
+    appearance.horns,
+    appearance.halo,
+    appearance.wings,
+    appearance.tail,
+    appearance.permanentMarks.join("."),
+  ].join("-");
 }

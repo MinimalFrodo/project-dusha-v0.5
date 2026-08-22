@@ -6,7 +6,7 @@ import "./ui-layout-v4.css";
 import "./home-scene.css";
 
 export const metadata: Metadata = {
-  title: "Душа — Alpha 0.5",
+  title: "Душа — Alpha 0.8",
   description:
     "Карманная жизнь потерянной цифровой Души: помоги ей обрести тело, дом и собственный характер.",
   applicationName: "Душа",
