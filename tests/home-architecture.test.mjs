@@ -115,3 +115,31 @@ test("touch duration recognizer separates tap, hold and hug", async () => {
   assert.equal(runtime.contactKindForDuration(1199), "hold");
   assert.equal(runtime.contactKindForDuration(1200), "hug");
 });
+
+test("character editor routes only contract-approved v2 layers to production", async () => {
+  const visuals = await readFile(
+    new URL("../app/soul-visual-system.ts", import.meta.url),
+    "utf8",
+  );
+  const game = await readFile(
+    new URL("../app/SoulGame.tsx", import.meta.url),
+    "utf8",
+  );
+  const renderer = visuals.slice(
+    visuals.indexOf("export function modularCharacterLayers"),
+  );
+
+  assert.match(renderer, /characters\/v2\/fullbody/);
+  assert.match(renderer, /core-\$\{bodyType\}/);
+  assert.match(renderer, /hair-\$\{hairPreset\}/);
+  assert.match(visuals, /const midRoot = "\/art\/characters\/v2\/fullbody\/fantasy_mid"/);
+  assert.match(visuals, /id: "horns-demon"[\s\S]*\$\{midRoot\}\/horns-demon\.png/);
+  assert.match(visuals, /const backRoot = "\/art\/characters\/v2\/fullbody\/fantasy_back"/);
+  assert.match(visuals, /id: "wings-angel"[\s\S]*\$\{backRoot\}\/wings-angel\.png/);
+  assert.doesNotMatch(renderer, /expression-/);
+  assert.doesNotMatch(renderer, /face-\$\{/);
+  assert.doesNotMatch(renderer, /clothes-\$\{/);
+  assert.doesNotMatch(renderer, /pose-\$\{/);
+  assert.match(game, /CHARACTER CONTRACT V2/);
+  assert.match(game, /Непроверенные варианты временно скрыты/);
+});

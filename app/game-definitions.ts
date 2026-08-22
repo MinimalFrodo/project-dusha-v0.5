@@ -726,12 +726,14 @@ export const LOCATION_DEFINITIONS: Record<LocationId, LocationDefinition> = {
     ],
     shiftedSeeds(ROOM_LANDSCAPE, {
       food: { x: 0.06, y: 0.03 },
-      wash: { x: -0.08, y: 0.04 },
+      wash: { x: -0.02, y: 0.04 },
+      clean: { x: -0.08, y: 0.05 },
       sleep: { x: -0.02, y: 0.08 },
       travel: { x: 0.18, y: 0.08 },
     }),
     shiftedSeeds(ROOM_PORTRAIT, {
-      wash: { x: -0.06, y: 0.06 },
+      wash: { x: 0, y: 0.06 },
+      clean: { x: -0.12, y: 0.06 },
       travel: { x: 0.2, y: 0.08 },
     }),
     "rain",

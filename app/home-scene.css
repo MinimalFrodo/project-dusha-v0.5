@@ -43,6 +43,21 @@
   pointer-events: none;
 }
 
+.scene-foreground-mask,
+.scene-foreground-mask img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scene-foreground-mask img {
+  object-fit: cover;
+  object-position: center;
+  image-rendering: pixelated;
+}
+
 .scene-object {
   position: absolute;
   left: var(--object-x);
@@ -376,13 +391,7 @@
 }
 
 .scene-weather-rain {
-  background-image: repeating-linear-gradient(
-    112deg,
-    transparent 0 19px,
-    rgb(184 208 217 / 0.3) 20px 21px,
-    transparent 22px 38px
-  );
-  animation: scene-rain 3.2s linear infinite;
+  display: none;
 }
 
 .scene-weather-mist {
@@ -974,5 +983,482 @@
   to {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* Activity scenes receive the same modular Soul as Home and Talk. */
+.target-field,
+.wash-field {
+  position: relative;
+  overflow: hidden;
+}
+
+.minigame-overlay {
+  --activity-background: url("/art/room-desktop.webp");
+}
+
+.minigame-location-forest {
+  --activity-background: url("/art/forest-desktop.webp");
+}
+
+.minigame-location-beach {
+  --activity-background: url("/art/beach-desktop.webp");
+}
+
+.minigame-location-cemetery {
+  --activity-background: url("/art/cemetery-desktop.webp");
+}
+
+.minigame-overlay .target-field,
+.minigame-overlay .wash-field {
+  background:
+    linear-gradient(180deg, rgb(18 13 16 / 0.22), rgb(14 9 11 / 0.62)),
+    var(--activity-background) center / cover no-repeat;
+  box-shadow:
+    inset 0 0 0 1px rgb(241 206 139 / 0.14),
+    inset 0 -90px 100px rgb(12 7 9 / 0.5);
+}
+
+.minigame-wash .wash-field {
+  background:
+    radial-gradient(circle at 50% 45%, rgb(182 237 230 / 0.22), transparent 46%),
+    linear-gradient(180deg, rgb(14 31 34 / 0.42), rgb(9 18 21 / 0.7)),
+    var(--activity-background) center / cover no-repeat;
+}
+
+.minigame-thoughts .target-field {
+  background:
+    radial-gradient(circle at 50% 44%, rgb(111 71 119 / 0.2), transparent 54%),
+    linear-gradient(180deg, rgb(25 15 29 / 0.38), rgb(14 9 19 / 0.72)),
+    var(--activity-background) center / cover no-repeat;
+}
+
+.activity-soul-figure {
+  position: absolute;
+  z-index: 0;
+  bottom: -34%;
+  left: 50%;
+  width: min(46%, 430px);
+  aspect-ratio: 941 / 1672;
+  filter: drop-shadow(0 12px 8px rgb(6 3 3 / 0.48));
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.activity-soul-figure img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: var(--modular-layer-filter, none);
+}
+
+.activity-soul-thoughts {
+  bottom: -26%;
+  width: min(42%, 400px);
+  opacity: 0.86;
+}
+
+.activity-soul-wash {
+  bottom: -22%;
+  width: min(53%, 480px);
+}
+
+.activity-foam-layer,
+.activity-dust-layer {
+  position: absolute;
+  inset: 22% 18% 8%;
+  z-index: 72;
+  pointer-events: none;
+}
+
+.activity-foam-layer {
+  opacity: calc(0.9 - var(--wash-clean, 0) * 0.72);
+  background:
+    radial-gradient(circle at 24% 34%, #effffff0 0 4%, transparent 5%),
+    radial-gradient(circle at 67% 42%, #d8f6f0e8 0 5%, transparent 6%),
+    radial-gradient(circle at 44% 60%, #ffffffdc 0 6%, transparent 7%),
+    radial-gradient(circle at 72% 72%, #ccebe9dc 0 4%, transparent 5%);
+  filter: drop-shadow(0 0 5px rgb(178 238 231 / 0.55));
+}
+
+.activity-dust-layer {
+  opacity: 0.45;
+  background:
+    radial-gradient(circle at 30% 42%, #765c43 0 2%, transparent 2.7%),
+    radial-gradient(circle at 63% 58%, #563e31 0 2.4%, transparent 3.1%),
+    radial-gradient(circle at 49% 72%, #8b684a 0 1.8%, transparent 2.4%);
+  mix-blend-mode: multiply;
+}
+
+.trash-target,
+.thought-target {
+  z-index: 4;
+}
+
+.minigame-overlay .trash-target {
+  display: grid;
+  width: clamp(58px, 7vw, 82px);
+  height: clamp(58px, 7vw, 82px);
+  place-items: center;
+  padding: 7px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(246 213 151 / 0.17), transparent 68%);
+  box-shadow: none;
+  filter: drop-shadow(0 7px 5px rgb(9 5 5 / 0.52));
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.minigame-overlay .trash-target:hover,
+.minigame-overlay .trash-target:focus-visible {
+  filter: drop-shadow(0 0 10px rgb(246 213 151 / 0.72));
+  transform: scale(1.1) rotate(-3deg);
+}
+
+.minigame-overlay .trash-target img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+@media (max-width: 700px), (orientation: portrait) {
+  .minigame-overlay {
+    --activity-background: url("/art/room-mobile.webp");
+  }
+
+  .minigame-location-forest {
+    --activity-background: url("/art/forest-mobile.webp");
+  }
+
+  .minigame-location-beach {
+    --activity-background: url("/art/beach-mobile.webp");
+  }
+
+  .minigame-location-cemetery {
+    --activity-background: url("/art/cemetery-mobile.webp");
+  }
+
+  .activity-soul-figure {
+    bottom: -17%;
+    width: min(70%, 370px);
+  }
+
+  .activity-soul-thoughts {
+    bottom: -13%;
+    width: min(62%, 340px);
+  }
+
+  .activity-soul-wash {
+    bottom: -8%;
+    width: min(78%, 400px);
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Visual foundation v2 — canonical canvases, authored activity art
+   ------------------------------------------------------------------------- */
+
+.creator-layer-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.creator-art-contract-note {
+  padding: 9px 11px;
+  border: 1px solid rgb(194 150 87 / 0.28);
+  border-radius: 9px;
+  color: #cbbba6;
+  background: rgb(20 14 12 / 0.64);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.authored-portrait-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.soul-portrait img.authored-portrait-image {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 8px 0 rgb(10 7 5 / 0.36));
+  transform: none;
+  transform-origin: initial;
+}
+
+.minigame-overlay {
+  left: 50%;
+  right: auto;
+  display: grid;
+  width: min(480px, calc(100vw - var(--safe-left) - var(--safe-right) - 12px));
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 12px;
+  overflow: hidden;
+  border-color: rgb(203 153 91 / 0.58);
+  background:
+    linear-gradient(180deg, rgb(28 20 18 / 0.96), rgb(14 10 11 / 0.98));
+  box-shadow:
+    0 0 0 3px rgb(16 10 9 / 0.92),
+    0 0 0 4px rgb(154 104 66 / 0.44),
+    0 18px 44px rgb(3 2 3 / 0.58);
+  transform: translateX(-50%);
+}
+
+.minigame-overlay header {
+  min-height: 48px;
+  align-items: center;
+}
+
+.minigame-overlay header .panel-kicker {
+  margin: 0;
+  font-size: 9px;
+}
+
+.minigame-overlay h2 {
+  margin-top: 2px;
+  font-size: clamp(17px, 4.5vw, 23px);
+}
+
+.minigame-overlay header > button {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-color: rgb(208 157 91 / 0.54);
+  border-radius: 8px;
+  background: rgb(42 28 25 / 0.92);
+}
+
+.minigame-instruction {
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  border-radius: 8px;
+  font-family: var(--font-ui, Georgia, serif);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.minigame-overlay .target-field,
+.minigame-overlay .wash-field {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgb(187 137 82 / 0.42);
+  border-radius: 10px;
+  background-color: #171014;
+  box-shadow:
+    inset 0 0 0 1px rgb(245 211 153 / 0.07),
+    inset 0 -70px 90px rgb(8 4 7 / 0.55);
+  isolation: isolate;
+}
+
+.minigame-thoughts .thought-field {
+  background:
+    linear-gradient(180deg, rgb(32 16 38 / 0.28), rgb(14 7 20 / 0.72)),
+    url("/art/room-mobile.webp") center / cover no-repeat;
+}
+
+.minigame-clean .target-field {
+  background:
+    linear-gradient(180deg, rgb(24 15 13 / 0.2), rgb(13 8 8 / 0.45)),
+    url("/art/room-mobile.webp") center bottom / cover no-repeat;
+}
+
+.minigame-wash .wash-field {
+  background:
+    linear-gradient(180deg, rgb(34 22 31 / 0.12), rgb(20 11 17 / 0.34)),
+    url("/art/activities/wash/bathroom.webp") center / cover no-repeat;
+  touch-action: none;
+}
+
+.thought-field::before,
+.thought-field::after,
+.thought-target::before,
+.thought-target::after,
+.wash-field::after {
+  display: none;
+  content: none;
+}
+
+.activity-soul-figure {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  margin: 0;
+  filter: drop-shadow(0 8px 7px rgb(6 3 4 / 0.5));
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.activity-soul-figure .activity-character-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  image-rendering: pixelated;
+  filter: none;
+  transform: none;
+}
+
+.activity-soul-thoughts {
+  bottom: -8px;
+  width: 280px;
+  height: 350px;
+  opacity: 1;
+}
+
+.activity-soul-wash {
+  bottom: -56px;
+  width: 320px;
+  height: 420px;
+}
+
+.activity-soul-clean {
+  bottom: 4%;
+  left: 51%;
+  width: 360px;
+  height: 300px;
+}
+
+.minigame-overlay .thought-target {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+  filter: drop-shadow(0 7px 5px rgb(7 3 10 / 0.5));
+  transform: none;
+}
+
+.minigame-overlay .thought-target:hover,
+.minigame-overlay .thought-target:focus-visible {
+  filter:
+    brightness(1.12)
+    drop-shadow(0 0 8px rgb(210 140 216 / 0.5));
+  transform: none;
+}
+
+.thought-target > i,
+.thought-target > b {
+  display: none;
+}
+
+.thought-target img {
+  display: block;
+  width: 96px;
+  height: auto;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.thought-target img[data-cloud-size="small"] {
+  width: 78px;
+}
+
+.thought-target img[data-cloud-size="large"] {
+  width: 112px;
+}
+
+.minigame-overlay .trash-target {
+  position: absolute;
+  z-index: 4;
+  width: 68px;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+  filter: drop-shadow(0 5px 4px rgb(6 3 3 / 0.46));
+  transform: none;
+}
+
+.minigame-overlay .trash-target:hover,
+.minigame-overlay .trash-target:focus-visible {
+  filter:
+    brightness(1.18)
+    drop-shadow(0 0 8px rgb(237 184 111 / 0.52));
+  transform: none;
+}
+
+.wash-soap-trace {
+  position: absolute;
+  z-index: 3;
+  right: auto;
+  bottom: 0;
+  left: 50%;
+  width: 448px;
+  height: 224px;
+  pointer-events: none;
+  background: url("/art/activities/wash/foam-foreground.png") center bottom / 448px 224px no-repeat;
+  image-rendering: pixelated;
+  transform: translateX(-50%);
+  transition: opacity 100ms linear;
+}
+
+.wash-zone {
+  position: absolute;
+  z-index: 5;
+  width: 30px;
+  height: 30px;
+  border: 2px dotted rgb(255 247 226 / 0.92);
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: opacity 100ms linear;
+}
+
+.wash-progress {
+  height: 10px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid rgb(132 87 74 / 0.62);
+  border-radius: 5px;
+  background: rgb(10 6 7 / 0.82);
+}
+
+.wash-progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #76507f, #c28ebc);
+}
+
+@media (max-width: 700px), (orientation: portrait) {
+  .minigame-overlay {
+    top: calc(var(--safe-top) + 6px);
+    bottom: calc(var(--safe-bottom) + 6px);
+    padding: 10px;
+  }
+
+  .activity-soul-figure,
+  .activity-soul-thoughts,
+  .activity-soul-wash,
+  .activity-soul-clean {
+    max-width: none;
   }
 }

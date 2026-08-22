@@ -121,21 +121,6 @@ button:disabled {
   background: rgba(40, 172, 206, 0.1);
 }
 
-.scanlines {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  pointer-events: none;
-  opacity: 0.18;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 3px,
-    rgba(146, 232, 255, 0.055) 4px
-  );
-  mix-blend-mode: screen;
-}
-
 .game-header {
   position: absolute;
   z-index: 40;

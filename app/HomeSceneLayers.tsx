@@ -17,6 +17,7 @@ import {
   type HomeRuntimeMode,
 } from "./home-runtime";
 import type { CharacterVisualState } from "./character-state";
+import { CEMETERY_SCENE_CONFIG } from "./scene-geometry";
 
 interface HomeSceneLayersProps {
   location: LocationId | null;
@@ -240,6 +241,25 @@ function LayerContent({
   }
   if (layer === "character") return children;
   if (layer === "character_props") return characterProps ?? null;
+  if (layer === "foreground_props" && location === "cemetery") {
+    return CEMETERY_SCENE_CONFIG.foregroundMasks.map((mask) => (
+      <picture
+        key={mask.id}
+        className="scene-foreground-mask"
+        style={{ clipPath: mask.clipPath }}
+      >
+        <source
+          media="(max-aspect-ratio: 1/1)"
+          srcSet={definition.layouts.portrait.backgroundSrc}
+        />
+        <img
+          src={definition.layouts.landscape.backgroundSrc}
+          alt=""
+          draggable={false}
+        />
+      </picture>
+    ));
+  }
   if (layer === "dirt_or_state_front") {
     return (
       <div

@@ -9,7 +9,16 @@ import type {
 } from "./game-state";
 import type { CharacterVisualState } from "./character-state";
 import type { ContactKind } from "./home-runtime";
-import { homeModelDefinition } from "./soul-visual-system";
+import {
+  MODULAR_CHARACTER_RIG,
+  modularCharacterLayers,
+} from "./soul-visual-system";
+import {
+  FULL_BODY_CHARACTER_CONTRACT,
+  integerPixelScale,
+  snapToPixel,
+} from "./character-rendering-contract";
+import { cemeteryFloorRatio } from "./scene-geometry";
 
 export type Daypart = "morning" | "day" | "evening" | "night";
 export type CanvasPresentation =
@@ -89,6 +98,19 @@ const skyColors: Record<Daypart, [number, number]> = {
   night: [0x17172f, 0x242b54],
 };
 
+const characterLight: Record<Daypart, number> = {
+  morning: 0xffe4c0,
+  day: 0xffffff,
+  evening: 0xd9a0ae,
+  night: 0x7f8dad,
+};
+
+function multiplyTint(left: number, right: number) {
+  const channel = (shift: number) =>
+    Math.round((((left >> shift) & 0xff) * ((right >> shift) & 0xff)) / 255);
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}
+
 export default function SoulCanvas({
   position,
   awakened,
@@ -115,26 +137,32 @@ export default function SoulCanvas({
 }: SoulCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
+  const illustratedLayers = useMemo(
+    () =>
+      useIllustratedModel
+        ? modularCharacterLayers(avatar, avatar.outfit, "idle")
+        : [],
+    [avatar, useIllustratedModel],
+  );
   const illustratedDefinition = useMemo(
     () =>
       useIllustratedModel
-        ? homeModelDefinition(avatar.genomeId, avatar.outfit)
+        ? {
+            rig: {
+              origin: MODULAR_CHARACTER_RIG.origin,
+              anchors: MODULAR_CHARACTER_RIG.anchors,
+            },
+          }
         : null,
-    [avatar.genomeId, avatar.outfit, useIllustratedModel],
+    [useIllustratedModel],
   );
-  const illustratedTextureKey = illustratedDefinition
-    ? `home-${avatar.genomeId}-${avatar.outfit}`
-    : null;
-  const fallbackIllustratedDefinition = useMemo(
+  const illustratedTextureKeys = useMemo(
     () =>
-      useIllustratedModel
-        ? homeModelDefinition(avatar.genomeId, "forest")
-        : null,
-    [avatar.genomeId, useIllustratedModel],
+      illustratedLayers.map(
+        (layer, index) => `modular-${index}-${layer.id}`,
+      ),
+    [illustratedLayers],
   );
-  const fallbackIllustratedTextureKey = fallbackIllustratedDefinition
-    ? `home-${avatar.genomeId}-forest`
-    : null;
   const callbacksRef = useRef<CallbackBag>({
     onTap,
     onContact,
@@ -150,6 +178,7 @@ export default function SoulCanvas({
   const interactiveRef = useRef(interactive);
   const allowDragRef = useRef(allowDrag);
   const showSoulRef = useRef(showSoul);
+  const movementRef = useRef(movement);
 
   callbacksRef.current = {
     onTap,
@@ -166,6 +195,7 @@ export default function SoulCanvas({
   interactiveRef.current = interactive;
   allowDragRef.current = allowDrag;
   showSoulRef.current = showSoul;
+  movementRef.current = movement;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -185,8 +215,8 @@ export default function SoulCanvas({
         private motes: Phaser.GameObjects.Rectangle[] = [];
         private worldLayer?: Phaser.GameObjects.Container;
         private illustratedSoul?: Phaser.GameObjects.Image;
+        private illustratedLayers: Phaser.GameObjects.Image[] = [];
         private illustratedShadow?: Phaser.GameObjects.Ellipse;
-        private illustratedRim?: Phaser.GameObjects.Ellipse;
         private soulHitArea?: Phaser.GameObjects.Zone;
         private dragging = false;
         private moved = false;
@@ -213,21 +243,10 @@ export default function SoulCanvas({
             );
           }
 
-          if (illustratedDefinition && illustratedTextureKey) {
-            this.load.image(
-              illustratedTextureKey,
-              illustratedDefinition.src,
-            );
-            if (
-              fallbackIllustratedDefinition &&
-              fallbackIllustratedTextureKey &&
-              fallbackIllustratedTextureKey !== illustratedTextureKey
-            ) {
-              this.load.image(
-                fallbackIllustratedTextureKey,
-                fallbackIllustratedDefinition.src,
-              );
-            }
+          if (illustratedDefinition) {
+            illustratedLayers.forEach((layer, index) => {
+              this.load.image(illustratedTextureKeys[index], layer.src);
+            });
           }
         }
 
@@ -241,6 +260,14 @@ export default function SoulCanvas({
           this.illustratedShadow?.setVisible(showSoulRef.current);
           this.scale.on("resize", this.handleResize, this);
           this.layoutSoul();
+          this.drawDebugGeometry();
+          // A pose/state change can remount the layered Phaser scene while an
+          // authored route is already active. Reattach the pending command to
+          // the new root so the approach still reaches its completion event.
+          const pendingMovement = movementRef.current;
+          if (pendingMovement) {
+            this.moveToPosition(pendingMovement);
+          }
         }
 
         refreshPresentation() {
@@ -248,6 +275,60 @@ export default function SoulCanvas({
           this.illustratedShadow?.setVisible(showSoulRef.current);
           this.resizeIllustratedPerson();
           this.layoutSoul();
+        }
+
+        private drawDebugGeometry() {
+          if (
+            !this.soul ||
+            !new URLSearchParams(window.location.search).has("debugGeometry")
+          ) {
+            return;
+          }
+
+          const contract = FULL_BODY_CHARACTER_CONTRACT;
+          const grid = this.add.graphics();
+          grid.lineStyle(1, 0x77efff, 0.35);
+          for (let x = 0; x <= contract.width; x += 32) {
+            grid.lineBetween(
+              x - contract.root.x,
+              -contract.root.y,
+              x - contract.root.x,
+              contract.height - contract.root.y,
+            );
+          }
+          for (let y = 0; y <= contract.height; y += 32) {
+            grid.lineBetween(
+              -contract.root.x,
+              y - contract.root.y,
+              contract.width - contract.root.x,
+              y - contract.root.y,
+            );
+          }
+          grid.lineStyle(2, 0xffd46f, 0.9);
+          grid.strokeRect(
+            -contract.root.x,
+            -contract.root.y,
+            contract.width,
+            contract.height,
+          );
+          for (const anchor of Object.values(contract.anchors)) {
+            grid.fillStyle(0xff6f91, 0.95);
+            grid.fillCircle(
+              anchor.x - contract.root.x,
+              anchor.y - contract.root.y,
+              3,
+            );
+          }
+          this.soul.add(grid);
+
+          const floor = this.add.graphics().setDepth(1000);
+          floor.lineStyle(2, 0xffd46f, 0.88);
+          floor.lineBetween(
+            0,
+            this.artGroundY ?? this.soul.y,
+            Math.max(this.scale.width, 1),
+            this.artGroundY ?? this.soul.y,
+          );
         }
 
         moveToPosition(command: SoulMovementCommand) {
@@ -259,10 +340,12 @@ export default function SoulCanvas({
           const horizontalMargin = this.horizontalMargin();
           const minX = stage.left + horizontalMargin;
           const maxX = stage.left + stage.width - horizontalMargin;
-          const targetX = clamp(
-            reference.left + command.target.x * reference.width,
-            Math.min(minX, maxX),
-            Math.max(minX, maxX),
+          const targetX = snapToPixel(
+            clamp(
+              reference.left + command.target.x * reference.width,
+              Math.min(minX, maxX),
+              Math.max(minX, maxX),
+            ),
           );
           positionRef.current = command.target;
           this.tweens.killTweensOf(this.soul);
@@ -308,7 +391,13 @@ export default function SoulCanvas({
           const width = Math.max(this.scale.width, 1);
           const height = Math.max(this.scale.height, 1);
           if (location && !renderWorld) {
-            this.artGroundY = height * (width / height < 1 ? 0.85 : 0.81);
+            this.artGroundY =
+              height *
+              (location === "cemetery"
+                ? cemeteryFloorRatio(width, height)
+                : width / height < 1
+                  ? 0.85
+                  : 0.81);
             return;
           }
           const [skyTop, skyBottom] = skyColors[daypart];
@@ -355,7 +444,12 @@ export default function SoulCanvas({
             height: number;
           };
           const scale = Math.max(width / source.width, height / source.height);
-          const groundRatio = isPortrait ? 0.85 : 0.81;
+          const groundRatio =
+            currentLocation === "cemetery"
+              ? cemeteryFloorRatio(width, height)
+              : isPortrait
+                ? 0.85
+                : 0.81;
           this.artGroundY =
             height - (1 - groundRatio) * source.height * scale;
           const forest = this.add
@@ -406,14 +500,6 @@ export default function SoulCanvas({
             );
             this.addToWorld(star);
           }
-
-          const horizon = this.add.graphics();
-          horizon.lineStyle(1, 0x85dfff, 0.12);
-          for (let line = 0; line < 11; line += 1) {
-            const y = height * 0.7 + line * 23;
-            horizon.lineBetween(0, y, width, y);
-          }
-          this.addToWorld(horizon);
         }
 
         private drawForest(width: number, height: number) {
@@ -730,14 +816,13 @@ export default function SoulCanvas({
         }
 
         private createPerson() {
-          if (illustratedDefinition && illustratedTextureKey) {
-            const key = this.textures.exists(illustratedTextureKey)
-              ? illustratedTextureKey
-              : fallbackIllustratedTextureKey;
-            if (key && this.textures.exists(key)) {
-              this.createIllustratedPerson(key);
-              return;
-            }
+          if (
+            illustratedDefinition &&
+            illustratedLayers.length > 0 &&
+            illustratedTextureKeys.some((key) => this.textures.exists(key))
+          ) {
+            this.createIllustratedPerson();
+            return;
           }
 
           const skin = skinColors[avatar.skin];
@@ -859,102 +944,57 @@ export default function SoulCanvas({
           hitArea.setData("soul-hit", true);
         }
 
-        private createIllustratedPerson(textureKey: string) {
+        private createIllustratedPerson() {
           const parts: Phaser.GameObjects.GameObject[] = [];
-          const contrastPalette: Record<
-            LocationId,
-            {
-              backplate: number;
-              rim: number;
-              backplateAlpha: number;
-              rimAlpha: number;
-            }
-          > = {
-            forest: {
-              backplate: 0x163128,
-              rim: 0xf3bd72,
-              backplateAlpha: 0.13,
-              rimAlpha: 0.08,
-            },
-            room: {
-              backplate: 0x263933,
-              rim: 0xf5e3b5,
-              backplateAlpha: 0.15,
-              rimAlpha: 0.06,
-            },
-            beach: {
-              backplate: 0x123d42,
-              rim: 0x92e2dc,
-              backplateAlpha: 0.19,
-              rimAlpha: 0.08,
-            },
-            cemetery: {
-              backplate: 0x191210,
-              rim: 0xf0af62,
-              backplateAlpha: 0.11,
-              rimAlpha: 0.11,
-            },
-          };
-          const contrast = contrastPalette[location ?? "forest"];
-          this.aura = this.add
-            .ellipse(
-              0,
-              -8,
-              260,
-              480,
-              contrast.backplate,
-              contrast.backplateAlpha,
-            );
-          this.illustratedRim = this.add
-            .ellipse(
-              0,
-              -8,
-              248,
-              464,
-              contrast.rim,
-              contrast.rimAlpha,
-            )
-            .setBlendMode(PhaserRuntime.BlendModes.ADD);
+          // The old oval glow separated the character from the background and
+          // made her read like a sticker. V2 keeps the scene lighting and only
+          // uses a small contact shadow at the canonical floor/root anchor.
+          this.aura = this.add.rectangle(0, 0, 1, 1, 0xffffff, 0);
           this.illustratedShadow = this.add.ellipse(
             0,
             0,
-            190,
-            28,
+            94,
+            14,
             0x18120e,
-            0.36,
+            0.28,
           ).setDepth(-1);
-          this.illustratedSoul = this.add
-            .image(0, 0, textureKey)
-            .setOrigin(
-              illustratedDefinition?.rig.origin.x ?? 0.483,
-              illustratedDefinition?.rig.origin.y ?? 0.941,
-            )
-            .setTint(
-              {
-                morning: 0xffe4c0,
-                day: 0xffffff,
-                evening: 0xd9a0ae,
-                night: 0x7f8dad,
-              }[daypart],
-            )
-            .setData("illustrated-soul", true);
+          this.illustratedLayers = illustratedLayers.flatMap((layer, index) => {
+            const textureKey = illustratedTextureKeys[index];
+            if (!this.textures.exists(textureKey)) return [];
+            const image = this.add
+              .image(0, 0, textureKey)
+              .setOrigin(
+                illustratedDefinition?.rig.origin.x ?? 0.5,
+                illustratedDefinition?.rig.origin.y ?? 0.95,
+              )
+              .setAlpha(layer.alpha ?? 1)
+              .setTint(
+                layer.tint === undefined
+                  ? characterLight[daypart]
+                  : multiplyTint(layer.tint, characterLight[daypart]),
+              )
+              .setData("modular-layer", layer.id);
+            return [image];
+          });
+          this.illustratedSoul = this.illustratedLayers.find((image) =>
+            String(image.getData("modular-layer") ?? "").startsWith("core-"),
+          );
+          this.illustratedSoul?.setData("illustrated-soul", true);
           this.pulseCore = this.add
             .rectangle(0, -8, 2, 2, 0xffe2a8, 0)
             .setBlendMode(PhaserRuntime.BlendModes.ADD);
-          this.soulHitArea = this.add.zone(0, 0, 260, 560);
+          this.soulHitArea = this.add.zone(0, -205, 210, 410);
           this.soulHitArea.setInteractive({
             useHandCursor: true,
             draggable: true,
           });
           parts.push(
             this.aura,
-            this.illustratedRim,
-            this.illustratedSoul,
+            ...this.illustratedLayers,
             this.pulseCore,
           );
 
-          this.createMotes(8, 145);
-          parts.push(...this.motes, this.soulHitArea);
+          parts.push(this.soulHitArea);
           this.soul = this.add.container(0, 0, parts);
           this.input.setDraggable(this.soulHitArea);
           this.soulHitArea.setData("soul-hit", true);
@@ -965,51 +1005,30 @@ export default function SoulCanvas({
           if (!this.illustratedSoul || !this.soulHitArea) return;
           const width = Math.max(this.scale.width, 1);
           const height = Math.max(this.scale.height, 1);
-          const portrait = width / height < 1;
           const stage = this.stageRect(width, height);
-          const activePresentation = presentationRef.current;
-          const presentationLimit =
-            activePresentation === "story" ||
-            (activePresentation === "creator" && portrait)
-              ? stage.height * 1.02
-              : (activePresentation === "explore" ||
-                    activePresentation === "panel") &&
-                  portrait
-                ? stage.height * 0.94
-                : Number.POSITIVE_INFINITY;
-          const rawTargetHeight = Math.min(
-            height * (portrait ? 0.66 : 0.72),
-            width * 1.65,
-            presentationLimit,
-          );
-          const targetHeight = Math.max(
-            180,
-            Math.round(rawTargetHeight / 2) * 2,
-          );
           const source = this.illustratedSoul.texture.getSourceImage() as {
             width: number;
             height: number;
           };
-          const targetWidth = targetHeight * (source.width / source.height);
-          this.illustratedSoul.setDisplaySize(targetWidth, targetHeight);
+          const pixelScale = integerPixelScale({
+            availableWidth: stage.width * 0.78,
+            availableHeight: stage.height * 0.82,
+            sourceWidth: source.width,
+            sourceHeight: source.height,
+            // Desktop remains a preview of the mobile composition instead of
+            // growing the character with monitor width.
+            max: 1,
+          });
+          const targetWidth = source.width * pixelScale;
+          const targetHeight = source.height * pixelScale;
+          this.illustratedLayers.forEach((layer) => layer.setScale(pixelScale));
           this.soulHitArea.setSize(
-            Math.max(130, targetWidth * 0.82),
-            Math.max(220, targetHeight * 0.88),
+            Math.max(128, Math.round(targetWidth * 0.82)),
+            Math.max(210, Math.round(targetHeight * 0.9)),
           );
-          this.soulHitArea.setPosition(0, -targetHeight * 0.46);
-          this.aura.setDisplaySize(
-            Math.max(180, targetWidth * 0.8),
-            targetHeight * 0.86,
-          );
-          this.aura.setPosition(0, -targetHeight * 0.45);
-          this.illustratedRim
-            ?.setDisplaySize(
-              Math.max(170, targetWidth * 0.76),
-              targetHeight * 0.83,
-            )
-            .setPosition(0, -targetHeight * 0.45);
+          this.soulHitArea.setPosition(0, -Math.round(targetHeight * 0.49));
           this.illustratedShadow
-            ?.setDisplaySize(Math.max(120, targetWidth * 0.62), 28);
+            ?.setDisplaySize(Math.max(78, Math.round(targetWidth * 0.38)), 14);
         }
 
         private stageRect(width: number, height: number) {
@@ -1206,13 +1225,17 @@ export default function SoulCanvas({
               const horizontalMargin = this.horizontalMargin();
               const minX = stage.left + horizontalMargin;
               const maxX = stage.left + stage.width - horizontalMargin;
-              this.soul.x = clamp(
-                pointer.x + this.dragOffsetX,
-                Math.min(minX, maxX),
-                Math.max(minX, maxX),
+              this.soul.x = snapToPixel(
+                clamp(
+                  pointer.x + this.dragOffsetX,
+                  Math.min(minX, maxX),
+                  Math.max(minX, maxX),
+                ),
               );
               if (this.illustratedSoul) {
-                this.baseSoulY = this.groundLine(this.scale.height);
+                this.baseSoulY = snapToPixel(
+                  this.groundLine(this.scale.height),
+                );
                 this.soul.y = this.baseSoulY;
                 this.illustratedShadow?.setPosition(
                   this.soul.x,
@@ -1327,14 +1350,16 @@ export default function SoulCanvas({
           const minY = stage.top + verticalMargin;
           const maxY = stage.top + stage.height - verticalMargin;
           this.baseSoulY = this.illustratedSoul
-            ? this.groundLine(height)
+            ? snapToPixel(this.groundLine(height))
             : clamp(
                 stage.top + positionRef.current.y * stage.height,
                 Math.min(minY, maxY),
                 Math.max(minY, maxY),
               );
           this.soul?.setPosition(
-            clamp(desiredX, Math.min(minX, maxX), Math.max(minX, maxX)),
+            snapToPixel(
+              clamp(desiredX, Math.min(minX, maxX), Math.max(minX, maxX)),
+            ),
             this.baseSoulY,
           );
           this.illustratedShadow?.setPosition(
@@ -1421,10 +1446,9 @@ export default function SoulCanvas({
     avatar,
     bondStage,
     daypart,
-    fallbackIllustratedDefinition,
-    fallbackIllustratedTextureKey,
     illustratedDefinition,
-    illustratedTextureKey,
+    illustratedLayers,
+    illustratedTextureKeys,
     location,
     renderWorld,
     useIllustratedModel,

@@ -1,5 +1,6 @@
 import {
   cloneAppearance,
+  clothingSlotsForWardrobe,
   isSoulGenomeId,
   type SoulAppearance,
   type SoulGenomeId,
@@ -151,7 +152,7 @@ export interface SoulRequest {
 }
 
 export interface RunState {
-  schemaVersion: 4;
+  schemaVersion: 5;
   phase: StoryPhase;
   playerName: string;
   address: AddressChoice | null;
@@ -181,7 +182,7 @@ export interface RunState {
 }
 
 export interface MetaState {
-  schemaVersion: 4;
+  schemaVersion: 5;
   coins: number;
   unlockedAchievements: string[];
   unreadAchievements: string[];
@@ -191,7 +192,7 @@ export interface MetaState {
 }
 
 export interface SettingsState {
-  schemaVersion: 4;
+  schemaVersion: 5;
   muted: boolean;
 }
 
@@ -347,16 +348,62 @@ export function recordSignificantAction(
 }
 
 export function createDefaultAvatar(): AvatarState {
-  const appearance = cloneAppearance("hearth_ram");
+  return createAvatarFromGenome("hearth_ram", "forest", false);
+}
+
+function legacyAppearanceShortcuts(appearance: SoulAppearance) {
+  const hair: HairStyle =
+    appearance.hairBack === "short"
+      ? "short"
+      : appearance.hairBack === "bob"
+        ? "bob"
+        : appearance.hairBack === "shoulder"
+          ? "messy"
+          : "long";
+  const fantasy: FantasyTrait =
+    appearance.earType === "ram" || appearance.horns === "ram"
+      ? "ram"
+      : appearance.halo !== "none"
+        ? "halo"
+        : appearance.horns !== "none" || appearance.wings === "demon"
+          ? "horns"
+          : appearance.earType === "elf" || appearance.earType === "webbed"
+            ? "elf"
+            : "none";
+
   return {
-    ...appearance,
     body: appearance.bodyType,
     skin: appearance.skinTone,
-    hair: "long",
+    hair,
     hairColor: appearance.hairColorPrimary,
-    fantasy: "ram",
-    outfit: "forest",
-    confirmed: false,
+    fantasy,
+  };
+}
+
+export function updateAvatarAppearance(
+  avatar: AvatarState,
+  patch: Partial<SoulAppearance>,
+): AvatarState {
+  const next = { ...avatar, ...patch } as AvatarState;
+  return {
+    ...next,
+    ...legacyAppearanceShortcuts(next),
+  };
+}
+
+export function createAvatarFromGenome(
+  genomeId: SoulGenomeId,
+  outfit: OutfitId = "forest",
+  confirmed = true,
+): AvatarState {
+  const appearance = cloneAppearance(genomeId);
+
+  return {
+    ...appearance,
+    ...legacyAppearanceShortcuts(appearance),
+    outfit,
+    clothingSlots: clothingSlotsForWardrobe(outfit),
+    confirmed,
   };
 }
 
@@ -430,7 +477,7 @@ export function createDefaultGameState(): GameState {
 
   return {
     run: {
-      schemaVersion: 4,
+      schemaVersion: 5,
       phase: "signal",
       playerName: "",
       address: null,
@@ -486,7 +533,7 @@ export function createDefaultGameState(): GameState {
       lastVisitAt: now,
     },
     meta: {
-      schemaVersion: 4,
+      schemaVersion: 5,
       coins: 0,
       unlockedAchievements: [],
       unreadAchievements: [],
@@ -495,7 +542,7 @@ export function createDefaultGameState(): GameState {
       unreadStories: [],
     },
     settings: {
-      schemaVersion: 4,
+      schemaVersion: 5,
       muted: false,
     },
     returning: false,
@@ -582,7 +629,7 @@ function migrateRun(raw: LegacyRun, fallback: RunState): RunState {
   return {
     ...fallback,
     ...raw,
-    schemaVersion: 4,
+    schemaVersion: 5,
     phase: legacyPhase ?? fallback.phase,
     avatar: migrateAvatar(raw.avatar, fallback.avatar),
     needs: {
@@ -761,7 +808,7 @@ export function loadGameState(): GameState {
     meta: {
       ...fallback.meta,
       ...(rawMeta ?? {}),
-      schemaVersion: 4,
+      schemaVersion: 5,
       coins: Math.max(0, Math.floor(rawMeta?.coins ?? 0)),
       unlockedAchievements: Array.isArray(rawMeta?.unlockedAchievements)
         ? rawMeta.unlockedAchievements
@@ -782,7 +829,7 @@ export function loadGameState(): GameState {
     settings: {
       ...fallback.settings,
       ...(rawSettings ?? {}),
-      schemaVersion: 4,
+      schemaVersion: 5,
     },
     returning,
     offlineSummary: summary,
@@ -858,9 +905,16 @@ export function pickNameReaction(name: string): string {
 }
 
 export function deriveArchetype(avatar: AvatarState): Archetype {
-  if (avatar.fantasy === "horns") return "rebel";
-  if (avatar.fantasy === "halo" || avatar.fantasy === "ram") return "gentle";
-  if (avatar.fantasy === "elf" || avatar.hair === "long") return "dreamer";
+  if (avatar.horns !== "none" && avatar.horns !== "ram") return "rebel";
+  if (avatar.wings === "demon" || avatar.tail === "demon") return "rebel";
+  if (avatar.halo !== "none" || avatar.horns === "ram") return "gentle";
+  if (
+    avatar.earType === "elf" ||
+    avatar.earType === "webbed" ||
+    avatar.hairBack === "long"
+  ) {
+    return "dreamer";
+  }
   return "steady";
 }
 
